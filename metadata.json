@@ -1,0 +1,6 @@
+{
+  "name": "CineArchive",
+  "description": "Curated film and television directory importing live movie and TV show catalogs from public APIs with community-submitted watch, trailer, and archival links.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

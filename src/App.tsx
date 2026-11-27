@@ -1,0 +1,1493 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  Flag,
+  LogOut,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import {
+  type AuthSessionResponse,
+  claimAdminRole,
+  deleteMediaLink,
+  deleteSubmittedTitle,
+  dismissLinkReports,
+  fetchAdminMembers,
+  fetchAuthStatus,
+  fetchCommunitySnapshot,
+  fetchTvCountdown,
+  MEMBER_ROLE_LABELS,
+  moderateMediaLink,
+  reportMediaLink,
+  saveAdSlot,
+  saveLinkSettings,
+  submitMediaLink,
+  submitNewTitleWithLink,
+  toggleLinkVote,
+  updateMemberRole,
+} from './lib/communityStore';
+import { DEFAULT_LINK_SETTINGS } from './lib/validation';
+import type {
+  AdSlotId,
+  AuthStatus,
+  AuthUser,
+  CatalogItem,
+  CountdownShowFilter,
+  CountdownSourceFilter,
+  HeroAdRecord,
+  LinkCategory,
+  LinkReportRecord,
+  LinkSettingsRecord,
+  LinkVoteRecord,
+  MediaLinkRecord,
+  MediaType,
+  MemberProfileRecord,
+  MemberRole,
+  SubmittedTitleRecord,
+  TvCountdownItem,
+  VerificationStatus,
+} from './types/media';
+import { Header } from './components/Header';
+import { HeroAdSlot } from './components/HeroAdSlot';
+import { MediaCard } from './components/MediaCard';
+import { TvCountdownSection } from './components/TvCountdownSection';
+import { TitleDetailModal } from './components/TitleDetailModal';
+import { SubmitModal } from './components/SubmitModal';
+import { ModerationConsoleModal } from './components/ModerationConsoleModal';
+import { ReportLinkModal } from './components/ReportLinkModal';
+import { AuthModal } from './components/AuthModal';
+
+const EMPTY_HERO_AD: HeroAdRecord = {
+  imageUrl: '',
+  targetUrl: '',
+  title: '',
+  subtitle: '',
+  ctaLabel: '',
+};
+
+type TypeFilter = 'movie' | 'tv' | 'countdown' | 'community';
+type SortMode = 'featured' | 'year' | 'rating' | 'links';
+
+export default function App() {
+  // Self-hosted in-memory session auth & RBAC tier state
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authStatus, setAuthStatus] = useState<AuthStatus>({
+    hasAdmin: true,
+    envPasscodeConfigured: false,
+  });
+  const [allMembers, setAllMembers] = useState<MemberProfileRecord[]>([]);
+
+  // Link policy, ad slot & counters state
+  const [linkSettings, setLinkSettings] = useState<LinkSettingsRecord>(
+    DEFAULT_LINK_SETTINGS
+  );
+  const [heroAd, setHeroAd] = useState<HeroAdRecord>(EMPTY_HERO_AD);
+  const [modalAd, setModalAd] = useState<HeroAdRecord>(EMPTY_HERO_AD);
+  const [titleCounters, setTitleCounters] = useState<Map<string, number>>(
+    () => new Map()
+  );
+  const [userLinkCount, setUserLinkCount] = useState(0);
+
+  // Catalog API state
+  const [apiItems, setApiItems] = useState<CatalogItem[]>([]);
+  const [apiSources, setApiSources] = useState<string[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+
+  // Live API Search state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchItems, setSearchItems] = useState<CatalogItem[] | null>(null);
+  const [searchLoading, setSearchLoading] = useState(false);
+
+  // Community state
+  const [submittedTitles, setSubmittedTitles] = useState<SubmittedTitleRecord[]>([]);
+  const [mediaLinks, setMediaLinks] = useState<MediaLinkRecord[]>([]);
+  const [linkVotes, setLinkVotes] = useState<LinkVoteRecord[]>([]);
+  const [linkReports, setLinkReports] = useState<LinkReportRecord[]>([]);
+
+  // Filters & navigation
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('movie');
+  const [genreFilter, setGenreFilter] = useState<string>('all');
+  const [sortMode, setSortMode] = useState<SortMode>('featured');
+  const [visibleCount, setVisibleCount] = useState(24);
+
+  // TVMaze Live Countdown state
+  const [countdownItems, setCountdownItems] = useState<TvCountdownItem[]>([]);
+  const [countdownLoading, setCountdownLoading] = useState(false);
+  const [countdownError, setCountdownError] = useState<string | null>(null);
+  const [countdownSource, setCountdownSource] =
+    useState<CountdownSourceFilter>('all');
+  const [countdownFilter, setCountdownFilter] =
+    useState<CountdownShowFilter>('all');
+  const [countdownVisibleCount, setCountdownVisibleCount] = useState(40);
+
+  // Modals & notifications
+  const [selectedTitle, setSelectedTitle] = useState<CatalogItem | null>(null);
+  const [reportTargetLink, setReportTargetLink] = useState<MediaLinkRecord | null>(null);
+  const [submitModalOpen, setSubmitModalOpen] = useState(false);
+  const [submitInitialMode, setSubmitInitialMode] = useState<'existing' | 'new'>('existing');
+  const [submitPreselected, setSubmitPreselected] = useState<CatalogItem | null>(null);
+  const [submitInitialLinkType, setSubmitInitialLinkType] =
+    useState<LinkCategory>('stream');
+  const [moderationOpen, setModerationOpen] = useState(false);
+  const [moderationTab, setModerationTab] = useState<
+    'queue' | 'reports' | 'members' | 'policy' | 'ad'
+  >('queue');
+  const [moderationAdSlot, setModerationAdSlot] =
+    useState<AdSlotId>('hero_top_right');
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'signup'>('login');
+  const [toast, setToast] = useState<string | null>(null);
+
+  const catalogSectionRef = useRef<HTMLElement | null>(null);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const refreshAuthStatus = useCallback(async () => {
+    try {
+      const status = await fetchAuthStatus();
+      setAuthStatus(status);
+    } catch {
+      // Ignore transient status fetch failure
+    }
+  }, []);
+
+  const refreshCommunity = useCallback(
+    async (tokenOverride?: string | null) => {
+      const activeToken =
+        tokenOverride !== undefined ? tokenOverride : authToken;
+      try {
+        const snap = await fetchCommunitySnapshot(activeToken);
+        setLinkSettings(snap.settings);
+        setHeroAd(snap.heroAd ?? EMPTY_HERO_AD);
+        setModalAd(snap.modalAd ?? EMPTY_HERO_AD);
+        setSubmittedTitles(snap.titles);
+        setMediaLinks(snap.links);
+        setLinkVotes(snap.votes);
+        setLinkReports(Array.isArray(snap.reports) ? snap.reports : []);
+        setTitleCounters(
+          new Map(
+            Object.entries(snap.titleCounts).map(([k, v]) => [k, Number(v)])
+          )
+        );
+        setUserLinkCount(snap.userLinkCount);
+      } catch (err) {
+        console.error('Community sync error:', err);
+      }
+    },
+    [authToken]
+  );
+
+  const currentRole: MemberRole = user?.role ?? 'submitter';
+  const isAdmin = currentRole === 'admin';
+  const isModerator = currentRole === 'moderator' || isAdmin;
+  const isTrustedSubmitter =
+    currentRole === 'approved_submitter' || isModerator;
+
+  const refreshMembers = useCallback(
+    async (tokenOverride?: string | null) => {
+      const activeToken =
+        tokenOverride !== undefined ? tokenOverride : authToken;
+      if (!activeToken) {
+        setAllMembers([]);
+        return;
+      }
+      try {
+        const members = await fetchAdminMembers(activeToken);
+        setAllMembers(members);
+      } catch (err) {
+        console.error('Failed to load members directory:', err);
+      }
+    },
+    [authToken]
+  );
+
+  // Initial load & periodic sync from local SQLite server
+  useEffect(() => {
+    refreshAuthStatus();
+    refreshCommunity();
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshCommunity();
+      }
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [refreshAuthStatus, refreshCommunity]);
+
+  useEffect(() => {
+    if (isAdmin && authToken) {
+      refreshMembers();
+    } else {
+      setAllMembers([]);
+    }
+  }, [isAdmin, authToken, refreshMembers]);
+
+  // Load initial API catalog
+  const loadCatalog = useCallback(async (forceRefresh = false) => {
+    setCatalogLoading(true);
+    setCatalogError(null);
+    try {
+      const res = await fetch(
+        forceRefresh ? '/api/catalog?refresh=1' : '/api/catalog'
+      );
+      if (!res.ok) {
+        throw new Error('Failed to load movie and TV catalog from API.');
+      }
+      const data = (await res.json()) as {
+        items?: CatalogItem[];
+        sources?: string[];
+      };
+      setApiItems(Array.isArray(data.items) ? data.items : []);
+      setApiSources(Array.isArray(data.sources) ? data.sources : []);
+    } catch (err) {
+      setCatalogError(
+        err instanceof Error
+          ? err.message
+          : 'Could not reach the movie and television API.'
+      );
+    } finally {
+      setCatalogLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCatalog(false);
+  }, [loadCatalog]);
+
+  const loadCountdown = useCallback(
+    async (forceRefresh = false) => {
+      setCountdownLoading(true);
+      setCountdownError(null);
+      try {
+        const res = await fetchTvCountdown({
+          source: countdownSource,
+          filter: countdownFilter,
+          refresh: forceRefresh,
+        });
+        setCountdownItems(res.items);
+      } catch (err) {
+        setCountdownError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to fetch TVMaze countdown schedule.'
+        );
+      } finally {
+        setCountdownLoading(false);
+      }
+    },
+    [countdownSource, countdownFilter]
+  );
+
+  useEffect(() => {
+    if (typeFilter === 'countdown') {
+      loadCountdown(false);
+    }
+  }, [typeFilter, loadCountdown]);
+
+  // Live API search when query has >= 2 chars (skipped on TV Countdown tab which filters countdown locally)
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (typeFilter === 'countdown' || q.length < 2) {
+      setSearchItems(null);
+      setSearchLoading(false);
+      return;
+    }
+
+    const apiType =
+      typeFilter === 'movie' || typeFilter === 'tv' ? typeFilter : 'all';
+
+    const timer = setTimeout(async () => {
+      setSearchLoading(true);
+      try {
+        const res = await fetch(
+          `/api/search?q=${encodeURIComponent(q)}&type=${apiType}`
+        );
+        if (res.ok) {
+          const data = (await res.json()) as { items?: CatalogItem[] };
+          setSearchItems(Array.isArray(data.items) ? data.items : []);
+        }
+      } catch {
+        setSearchItems([]);
+      } finally {
+        setSearchLoading(false);
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery, typeFilter]);
+
+  const communityCatalogItems: CatalogItem[] = useMemo(() => {
+    return submittedTitles.map((t) => {
+      const apiSource: 'community' | 'itunes' | 'tvmaze' | 'tmdb' =
+        t.sourceApi === 'tvmaze'
+          ? 'tvmaze'
+          : t.sourceApi === 'itunes'
+            ? 'itunes'
+            : t.sourceApi === 'tmdb'
+              ? 'tmdb'
+              : 'community';
+      const resolvedMediaKey =
+        apiSource !== 'community' && t.externalId
+          ? `${apiSource}_${t.externalId}`
+          : `community_${t.id}`;
+      return {
+        mediaKey: resolvedMediaKey,
+        externalId: t.externalId || t.id,
+        sourceApi: apiSource,
+        mediaType: t.mediaType,
+        title: t.title,
+        releaseYear: t.releaseYear,
+        genre: t.genre,
+        genres: [t.genre],
+        rating: null,
+        runtimeMinutes: null,
+        creatorOrNetwork: t.creatorOrNetwork || `Submitted by ${t.authorName}`,
+        description:
+          t.description ||
+          `${t.title} (${t.releaseYear}) contributed by ${t.authorName}.`,
+        posterUrl: t.posterUrl,
+        externalUrl: '',
+        previewUrl: '',
+        authorId: t.authorId,
+        authorName: t.authorName,
+        submittedDocId: t.id,
+      };
+    });
+  }, [submittedTitles]);
+
+  // Map all links per mediaKey, visible link counts, and latest link timestamp
+  const {
+    linksByMediaKey,
+    totalLinksCountByMediaKey,
+    latestLinkTimestampByMediaKey,
+  } = useMemo(() => {
+    const visibleMap = new Map<string, MediaLinkRecord[]>();
+    const totalCountMap = new Map<string, number>();
+    const latestMap = new Map<string, number>();
+
+    for (const lnk of mediaLinks) {
+      totalCountMap.set(lnk.mediaKey, (totalCountMap.get(lnk.mediaKey) ?? 0) + 1);
+      if (lnk.verificationStatus === 'rejected' && !isModerator) continue;
+      const arr = visibleMap.get(lnk.mediaKey) ?? [];
+      arr.push(lnk);
+      visibleMap.set(lnk.mediaKey, arr);
+
+      const ts = Number(lnk.createdAt || 0);
+      if (ts > (latestMap.get(lnk.mediaKey) ?? 0)) {
+        latestMap.set(lnk.mediaKey, ts);
+      }
+    }
+    return {
+      linksByMediaKey: visibleMap,
+      totalLinksCountByMediaKey: totalCountMap,
+      latestLinkTimestampByMediaKey: latestMap,
+    };
+  }, [mediaLinks, isModerator]);
+
+  const { voteCounts, userVotes } = useMemo(() => {
+    const counts = new Map<string, number>();
+    const mine = new Set<string>();
+    for (const v of linkVotes) {
+      counts.set(v.linkId, (counts.get(v.linkId) ?? 0) + 1);
+      if (user && v.authorId === user.uid) {
+        mine.add(v.linkId);
+      }
+    }
+    return { voteCounts: counts, userVotes: mine };
+  }, [linkVotes, user]);
+
+  const allCombinedItems = useMemo(() => {
+    const base = searchItems !== null ? searchItems : apiItems;
+    const q = searchQuery.trim().toLowerCase();
+    const matchingCommunity = q
+      ? communityCatalogItems.filter(
+          (c) =>
+            c.title.toLowerCase().includes(q) ||
+            c.genre.toLowerCase().includes(q) ||
+            c.creatorOrNetwork.toLowerCase().includes(q)
+        )
+      : communityCatalogItems;
+
+    const seen = new Set<string>();
+    const merged: CatalogItem[] = [];
+    for (const item of [...matchingCommunity, ...base]) {
+      if (!seen.has(item.mediaKey)) {
+        seen.add(item.mediaKey);
+        merged.push(item);
+      }
+    }
+
+    // Ensure titles linked from live search also appear in catalog/category lists
+    for (const [mediaKey, links] of linksByMediaKey.entries()) {
+      if (seen.has(mediaKey) || links.length === 0) continue;
+      const primary = links[0];
+      if (q && !primary.mediaTitle.toLowerCase().includes(q)) continue;
+      seen.add(mediaKey);
+      merged.push({
+        mediaKey: primary.mediaKey,
+        externalId: primary.mediaKey,
+        sourceApi: primary.mediaKey.startsWith('itunes_')
+          ? 'itunes'
+          : primary.mediaKey.startsWith('tvmaze_')
+            ? 'tvmaze'
+            : primary.mediaKey.startsWith('tmdb_')
+              ? 'tmdb'
+              : 'community',
+        mediaType: primary.mediaType,
+        title: primary.mediaTitle,
+        releaseYear: primary.mediaYear || 2024,
+        genre: primary.mediaType === 'movie' ? 'Movie' : 'TV Series',
+        genres: [primary.mediaType === 'movie' ? 'Movie' : 'TV Series'],
+        rating: null,
+        runtimeMinutes: null,
+        creatorOrNetwork: '',
+        description: `Community-linked ${primary.mediaType === 'movie' ? 'film' : 'television series'}.`,
+        posterUrl: primary.mediaPosterUrl,
+        externalUrl: '',
+        previewUrl: '',
+      });
+    }
+
+    return merged;
+  }, [apiItems, searchItems, searchQuery, communityCatalogItems, linksByMediaKey]);
+
+  const filteredCountdownItems = useMemo(() => {
+    let list = countdownItems;
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        (c) =>
+          c.show.title.toLowerCase().includes(q) ||
+          c.episodeName.toLowerCase().includes(q) ||
+          c.channelName.toLowerCase().includes(q) ||
+          c.show.genres.some((g) => g.toLowerCase().includes(q))
+      );
+    }
+    if (genreFilter !== 'all') {
+      list = list.filter((c) => c.show.genres.includes(genreFilter));
+    }
+    return list;
+  }, [countdownItems, searchQuery, genreFilter]);
+
+  const visibleCountdownItems = filteredCountdownItems.slice(
+    0,
+    countdownVisibleCount
+  );
+
+  const availableGenres = useMemo(() => {
+    const set = new Set<string>();
+    const sourceList =
+      typeFilter === 'countdown'
+        ? countdownItems.map((c) => c.show)
+        : allCombinedItems;
+    for (const item of sourceList) {
+      for (const g of item.genres) {
+        if (g) set.add(g);
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [allCombinedItems, countdownItems, typeFilter]);
+
+  const filteredItems = useMemo(() => {
+    let list = allCombinedItems;
+
+    if (typeFilter === 'movie') {
+      list = list.filter((i) => i.mediaType === 'movie');
+    } else if (typeFilter === 'tv') {
+      list = list.filter((i) => i.mediaType === 'tv');
+    } else if (typeFilter === 'community') {
+      list = list.filter(
+        (i) =>
+          i.sourceApi === 'community' ||
+          (linksByMediaKey.get(i.mediaKey)?.length ?? 0) > 0
+      );
+    }
+
+    if (genreFilter !== 'all') {
+      list = list.filter((i) => i.genres.includes(genreFilter));
+    }
+
+    if (sortMode === 'featured') {
+      list = [...list].sort(
+        (a, b) =>
+          (latestLinkTimestampByMediaKey.get(b.mediaKey) ?? 0) -
+          (latestLinkTimestampByMediaKey.get(a.mediaKey) ?? 0)
+      );
+    } else if (sortMode === 'year') {
+      list = [...list].sort((a, b) => b.releaseYear - a.releaseYear);
+    } else if (sortMode === 'rating') {
+      list = [...list].sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1));
+    } else if (sortMode === 'links') {
+      list = [...list].sort((a, b) => {
+        const countDiff =
+          (linksByMediaKey.get(b.mediaKey)?.length ?? 0) -
+          (linksByMediaKey.get(a.mediaKey)?.length ?? 0);
+        if (countDiff !== 0) return countDiff;
+        return (
+          (latestLinkTimestampByMediaKey.get(b.mediaKey) ?? 0) -
+          (latestLinkTimestampByMediaKey.get(a.mediaKey) ?? 0)
+        );
+      });
+    }
+
+    return list;
+  }, [
+    allCombinedItems,
+    typeFilter,
+    genreFilter,
+    sortMode,
+    linksByMediaKey,
+    latestLinkTimestampByMediaKey,
+  ]);
+
+  const visibleItems = filteredItems.slice(0, visibleCount);
+
+  const pendingLinkCount = useMemo(
+    () => mediaLinks.filter((l) => l.verificationStatus === 'pending').length,
+    [mediaLinks]
+  );
+
+  const reportedLinkCount = useMemo(
+    () => new Set(linkReports.map((r) => r.linkId)).size,
+    [linkReports]
+  );
+
+  // Handlers
+  function openAuthModal(mode: 'login' | 'signup' = 'login') {
+    setAuthInitialMode(mode);
+    setAuthModalOpen(true);
+  }
+
+  async function handleAuthenticated(
+    session: AuthSessionResponse,
+    message: string
+  ) {
+    setAuthToken(session.token);
+    setUser(session.user);
+    setUserLinkCount(session.userLinkCount);
+    showToast(message);
+    await Promise.all([
+      refreshAuthStatus(),
+      refreshCommunity(session.token),
+      session.user.role === 'admin'
+        ? refreshMembers(session.token)
+        : Promise.resolve(),
+    ]);
+  }
+
+  async function handleClaimAdmin() {
+    if (!authToken) {
+      openAuthModal('signup');
+      return;
+    }
+    try {
+      const res = await claimAdminRole(authToken);
+      setUser(res.user);
+      await Promise.all([
+        refreshAuthStatus(),
+        refreshCommunity(authToken),
+        refreshMembers(authToken),
+      ]);
+      showToast(`@${res.user.handle} is now the site Admin.`);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Unable to claim Admin role.'
+      );
+    }
+  }
+
+  function handleSignOut() {
+    setAuthToken(null);
+    setUser(null);
+    setUserLinkCount(0);
+    setAllMembers([]);
+    setLinkReports([]);
+    setReportTargetLink(null);
+    setModerationOpen(false);
+    refreshCommunity(null);
+    showToast('Logged out.');
+  }
+
+  function handleNavSelect(target: 'movie' | 'tv' | 'countdown') {
+    setTypeFilter(target);
+    setVisibleCount(24);
+    setCountdownVisibleCount(40);
+    catalogSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  async function handleAddLink(input: {
+    target: CatalogItem;
+    url: string;
+    linkType: LinkCategory;
+    label: string;
+    notes: string;
+    seasonNumber?: number | null;
+    episodeNumber?: number | null;
+    episodeTitle?: string;
+  }) {
+    if (!authToken || !user) {
+      openAuthModal('login');
+      return;
+    }
+    await submitMediaLink(authToken, input);
+    await refreshCommunity();
+    showToast(
+      isTrustedSubmitter
+        ? `Verified link published to "${input.target.title}".`
+        : `Link submitted for "${input.target.title}" (pending moderator verification).`
+    );
+  }
+
+  async function handleAddNewTitle(input: {
+    title: string;
+    mediaType: MediaType;
+    releaseYear: number;
+    genre: string;
+    creatorOrNetwork: string;
+    description: string;
+    posterUrl: string;
+    sourceApi?: 'community' | 'itunes' | 'tvmaze' | 'tmdb';
+    externalId?: string;
+    url?: string;
+    linkType?: LinkCategory;
+    label?: string;
+    notes?: string;
+    seasonNumber?: number | null;
+    episodeNumber?: number | null;
+    episodeTitle?: string;
+  }) {
+    if (!authToken || !user) {
+      openAuthModal('login');
+      return;
+    }
+    await submitNewTitleWithLink(authToken, input);
+    await refreshCommunity();
+    if (!input.url?.trim()) {
+      showToast(`"${input.title}" added to the catalog.`);
+    } else {
+      showToast(
+        isTrustedSubmitter
+          ? `"${input.title}" and its verified link have been published.`
+          : `"${input.title}" published; link is pending moderator verification.`
+      );
+    }
+  }
+
+  async function handleToggleVote(linkId: string) {
+    if (!authToken || !user) {
+      openAuthModal('login');
+      return;
+    }
+    await toggleLinkVote(authToken, linkId);
+    await refreshCommunity();
+  }
+
+  async function handleModerateLink(
+    linkId: string,
+    status: VerificationStatus,
+    note = ''
+  ) {
+    if (!authToken || !user || !isModerator) return;
+    await moderateMediaLink(authToken, linkId, status, note);
+    await refreshCommunity();
+    showToast(
+      status === 'verified'
+        ? 'Link marked as verified.'
+        : status === 'rejected'
+          ? 'Link rejected.'
+          : 'Link reset to pending review.'
+    );
+  }
+
+  async function handleDeleteLink(link: MediaLinkRecord) {
+    if (!authToken || !isModerator) return;
+    await deleteMediaLink(authToken, link.id);
+    await refreshCommunity();
+    showToast('Link deleted.');
+  }
+
+  function handleOpenReportModal(link: MediaLinkRecord) {
+    setReportTargetLink(link);
+  }
+
+  async function handleSubmitReport(
+    linkId: string,
+    reason: string,
+    details: string
+  ) {
+    await reportMediaLink(authToken, linkId, reason, details);
+    setReportTargetLink(null);
+    await refreshCommunity();
+    showToast('Link reported to moderators.');
+  }
+
+  async function handleDismissReports(linkId: string) {
+    if (!authToken || !isModerator) return;
+    await dismissLinkReports(authToken, linkId);
+    await refreshCommunity();
+    showToast('Reports dismissed.');
+  }
+
+  async function handleDeleteSubmittedTitle(docId: string) {
+    if (!authToken || !isAdmin) return;
+    await deleteSubmittedTitle(authToken, docId);
+    setSelectedTitle(null);
+    await refreshCommunity();
+    showToast('Community title entry removed.');
+  }
+
+  async function handleUpdateMemberRole(uid: string, role: MemberRole) {
+    if (!authToken || !isAdmin) return;
+    await updateMemberRole(authToken, uid, role);
+    await refreshMembers();
+    showToast(`Member tier updated to ${MEMBER_ROLE_LABELS[role]}.`);
+  }
+
+  async function handleSaveLinkSettings(settings: {
+    allowedDomains: string[];
+    maxLinksPerTitle: number;
+    maxLinksPerUser: number;
+  }) {
+    if (!authToken || !user || !isAdmin) return;
+    const updated = await saveLinkSettings(authToken, settings);
+    setLinkSettings(updated);
+    await refreshCommunity();
+    showToast('Approved domains and link caps updated.');
+  }
+
+  async function handleSaveAdSlot(
+    slotId: AdSlotId,
+    ad: {
+      imageUrl: string;
+      targetUrl: string;
+      title: string;
+      subtitle: string;
+      ctaLabel: string;
+    }
+  ) {
+    if (!authToken || !user || !isAdmin) return;
+    const updated = await saveAdSlot(authToken, slotId, ad);
+    if (slotId === 'modal_320x100') {
+      setModalAd(updated);
+    } else {
+      setHeroAd(updated);
+    }
+    await refreshCommunity();
+    const isEmpty =
+      !updated.imageUrl && !updated.title && !updated.subtitle && !updated.ctaLabel;
+    const slotLabel =
+      slotId === 'modal_320x100' ? '500×100 ad slot' : 'Hero ad slot';
+    showToast(isEmpty ? `${slotLabel} cleared.` : `${slotLabel} updated.`);
+  }
+
+  return (
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
+      <Header
+        activeSection={typeFilter === 'community' ? 'movie' : typeFilter}
+        onSelectNav={handleNavSelect}
+        onOpenSubmit={() => {
+          setSubmitPreselected(null);
+          setSubmitInitialMode('existing');
+          setSubmitInitialLinkType('stream');
+          setSubmitModalOpen(true);
+        }}
+      />
+
+      <main className="flex-1">
+        {/* Hero Split-Screen Editorial Section */}
+        <section className="border-b border-zinc-800 bg-zinc-950">
+          <div className="max-w-[1440px] mx-auto px-6 lg:px-10 py-10 lg:py-16">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+              <div className="lg:col-span-6 flex flex-col justify-center">
+                <p className="text-xs font-mono uppercase tracking-widest text-zinc-400 mb-4">
+                  Film &amp; Television Screening Index
+                </p>
+                <h1
+                  className="font-serif font-semibold text-zinc-50 tracking-tight leading-[1.08] text-balance max-w-xl"
+                  style={{ fontSize: 'clamp(2.25rem, 4vw, 3.65rem)' }}
+                >
+                  Cinema and television, linked by viewers.
+                </h1>
+                <p className="mt-5 text-base text-zinc-400 leading-relaxed max-w-xl">
+                  Browse live feature films and television series imported from public film and TV APIs, track live TV episode countdowns, submit verified links from approved platforms, and curate up to {linkSettings.maxLinksPerTitle} links per approved domain on each title.
+                </p>
+
+                <div className="mt-8 flex flex-wrap items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSubmitPreselected(null);
+                      setSubmitInitialMode('existing');
+                      setSubmitInitialLinkType('stream');
+                      setSubmitModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-2 px-5 py-3 text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    Submit a Link
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+
+                  <a
+                    href="#catalog"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      catalogSectionRef.current?.scrollIntoView({
+                        behavior: 'smooth',
+                      });
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-3 text-sm font-medium text-zinc-200 border border-zinc-700 hover:border-zinc-400 transition-colors whitespace-nowrap"
+                  >
+                    Browse Live Catalog
+                  </a>
+                </div>
+              </div>
+
+              <div className="lg:col-span-6">
+                <HeroAdSlot
+                  ad={heroAd}
+                  isAdmin={isAdmin}
+                  onConfigureAd={() => {
+                    setModerationTab('ad');
+                    setModerationAdSlot('hero_top_right');
+                    setModerationOpen(true);
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* 4-Column Operational Utility Strip */}
+            <div className="mt-10 pt-8 border-t border-zinc-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              <div>
+                <p className="text-xs text-zinc-400 mb-1">Imported API Titles</p>
+                <p className="font-mono text-2xl font-medium tabular-nums text-zinc-50">
+                  {catalogLoading ? '—' : apiItems.length + submittedTitles.length}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-zinc-400 mb-1">Submission Policy</p>
+                <p className="font-mono text-sm font-medium tabular-nums text-zinc-100 pt-1.5">
+                  Max {linkSettings.maxLinksPerTitle}/domain · {linkSettings.allowedDomains.length} domains
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-zinc-400 mb-1">Live Catalog APIs</p>
+                <p className="text-sm font-medium text-zinc-200 pt-1.5">
+                  {apiSources.length > 0
+                    ? apiSources.join(' · ')
+                    : 'iTunes Movies · TVMaze'}
+                </p>
+              </div>
+
+              <div className="flex flex-col justify-between">
+                <p className="text-xs text-zinc-400 mb-1">
+                  Member Tier{user ? ` · ${MEMBER_ROLE_LABELS[currentRole]}` : ''}
+                </p>
+                {user ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <span className="text-sm font-medium text-zinc-100 truncate max-w-[150px]">
+                      @{user.handle}
+                    </span>
+                    <div className="flex items-center gap-3 shrink-0">
+                      {!authStatus.hasAdmin &&
+                        !authStatus.envPasscodeConfigured &&
+                        !isAdmin && (
+                          <button
+                            type="button"
+                            onClick={handleClaimAdmin}
+                            className="text-xs font-medium text-amber-400 hover:text-amber-300 underline underline-offset-2 cursor-pointer whitespace-nowrap"
+                          >
+                            Claim Admin
+                          </button>
+                        )}
+                      {isModerator && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setModerationTab('queue');
+                            setModerationOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-blue-400 hover:text-blue-300 cursor-pointer whitespace-nowrap"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                          {isAdmin ? 'Admin Console' : `Verify (${pendingLinkCount})`}
+                        </button>
+                      )}
+                      {isModerator && reportedLinkCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setModerationTab('reports');
+                            setModerationOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-amber-400 hover:text-amber-300 cursor-pointer whitespace-nowrap"
+                        >
+                          <Flag className="w-3.5 h-3.5" aria-hidden="true" />
+                          Reports ({reportedLinkCount})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleSignOut}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 hover:text-zinc-100 cursor-pointer whitespace-nowrap"
+                      >
+                        <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                        Log out
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="pt-0.5 flex flex-wrap items-center gap-4">
+                    <button
+                      type="button"
+                      onClick={() => openAuthModal('login')}
+                      className="text-sm font-medium text-blue-400 hover:text-blue-300 underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                    >
+                      Log In
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openAuthModal('signup')}
+                      className="text-sm font-medium text-zinc-300 hover:text-zinc-50 underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                    >
+                      {!authStatus.hasAdmin ? 'Create Account / Setup Admin' : 'Create Account'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Catalog Exploration Section */}
+        <section
+          id="catalog"
+          ref={catalogSectionRef}
+          className="bg-zinc-900/40 border-b border-zinc-800 py-12 lg:py-16"
+        >
+          <div className="max-w-[1440px] mx-auto px-6 lg:px-10">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
+              <div>
+                <h2 className="font-serif text-2xl lg:text-3xl font-semibold text-zinc-50 tracking-tight">
+                  {typeFilter === 'countdown'
+                    ? 'TV Episode Countdown'
+                    : 'Movies & Television Catalog'}
+                </h2>
+                <p className="text-sm text-zinc-400 mt-1">
+                  {typeFilter === 'countdown'
+                    ? 'Upcoming broadcast and streaming episodes from TVMaze with live countdowns — click any show for details or submit a link.'
+                    : 'Click any title to view full details or submit community links.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubmitPreselected(null);
+                    setSubmitInitialMode('new');
+                    setSubmitInitialLinkType('stream');
+                    setSubmitModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-blue-600 text-white hover:bg-blue-500 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  Add Movie / TV Show
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    typeFilter === 'countdown'
+                      ? loadCountdown(true)
+                      : loadCatalog(true)
+                  }
+                  disabled={
+                    typeFilter === 'countdown'
+                      ? countdownLoading
+                      : catalogLoading
+                  }
+                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-zinc-400 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${
+                      (
+                        typeFilter === 'countdown'
+                          ? countdownLoading
+                          : catalogLoading
+                      )
+                        ? 'animate-spin'
+                        : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {typeFilter === 'countdown'
+                    ? 'Refresh Countdown'
+                    : 'Refresh API Catalog'}
+                </button>
+              </div>
+            </div>
+
+            {/* Filter & Search Toolbar */}
+            <div className="bg-zinc-900 border border-zinc-800 p-4 mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div
+                className="flex items-center gap-1 p-1 bg-zinc-950 border border-zinc-800 overflow-x-auto shrink-0"
+                role="tablist"
+                aria-label="Filter catalog by media type"
+              >
+                {(
+                  [
+                    { id: 'movie', label: 'Movies' },
+                    { id: 'tv', label: 'TV Shows' },
+                    { id: 'countdown', label: 'TV Countdown' },
+                    { id: 'community', label: 'With Links' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={typeFilter === tab.id}
+                    onClick={() => {
+                      setTypeFilter(tab.id);
+                      setGenreFilter('all');
+                      setVisibleCount(24);
+                      setCountdownVisibleCount(40);
+                    }}
+                    className={`px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      typeFilter === tab.id
+                        ? 'bg-zinc-800 text-zinc-50'
+                        : 'text-zinc-400 hover:text-zinc-100'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1 lg:max-w-2xl justify-end">
+                <div className="relative flex-1 min-w-[220px]">
+                  <Search
+                    className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={
+                      typeFilter === 'countdown'
+                        ? 'Search countdown shows, episodes, or networks...'
+                        : 'Search live movie & TV APIs...'
+                    }
+                    aria-label="Search movies and TV shows"
+                    className="w-full pl-9 pr-8 py-2 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-100 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
+                <select
+                  value={genreFilter}
+                  onChange={(e) => setGenreFilter(e.target.value)}
+                  aria-label="Filter by genre"
+                  className="px-3 py-2 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                >
+                  <option value="all">All Genres</option>
+                  {availableGenres.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+
+                {typeFilter === 'countdown' ? (
+                  <>
+                    <select
+                      value={countdownSource}
+                      onChange={(e) => {
+                        setCountdownSource(
+                          e.target.value as CountdownSourceFilter
+                        );
+                        setCountdownVisibleCount(40);
+                      }}
+                      aria-label="Filter countdown by source"
+                      className="px-3 py-2 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                    >
+                      <option value="all">All Sources</option>
+                      <option value="tv">TV Networks</option>
+                      <option value="web">Web / Streaming</option>
+                    </select>
+
+                    <select
+                      value={countdownFilter}
+                      onChange={(e) => {
+                        setCountdownFilter(
+                          e.target.value as CountdownShowFilter
+                        );
+                        setCountdownVisibleCount(40);
+                      }}
+                      aria-label="Filter countdown by show popularity"
+                      className="px-3 py-2 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                    >
+                      <option value="all">All Shows</option>
+                      <option value="popular">Popular Shows</option>
+                    </select>
+                  </>
+                ) : (
+                  <select
+                    value={sortMode}
+                    onChange={(e) => setSortMode(e.target.value as SortMode)}
+                    aria-label="Sort catalog"
+                    className="px-3 py-2 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                  >
+                    <option value="featured">Recently Linked &amp; Featured</option>
+                    <option value="year">Newest Year</option>
+                    <option value="rating">Highest Rated</option>
+                    <option value="links">Most Community Links</option>
+                  </select>
+                )}
+              </div>
+            </div>
+
+            {typeFilter === 'countdown' ? (
+              <>
+                <TvCountdownSection
+                  items={visibleCountdownItems}
+                  loading={countdownLoading}
+                  error={countdownError}
+                  linksByMediaKey={linksByMediaKey}
+                  onRetry={() => loadCountdown(true)}
+                  onResetFilters={() => {
+                    setSearchQuery('');
+                    setGenreFilter('all');
+                    setCountdownSource('all');
+                    setCountdownFilter('all');
+                  }}
+                  onSelectShow={(show) => setSelectedTitle(show)}
+                  onSubmitLinkForEpisode={(item) => {
+                    setSubmitPreselected(item.show);
+                    setSubmitInitialMode('existing');
+                    setSubmitInitialLinkType('stream');
+                    setSubmitModalOpen(true);
+                  }}
+                />
+
+                {!countdownLoading &&
+                  filteredCountdownItems.length > visibleCountdownItems.length && (
+                    <div className="mt-8 flex items-center justify-center">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCountdownVisibleCount((prev) => prev + 40)
+                        }
+                        className="px-6 py-3 text-sm font-medium bg-zinc-900 border border-zinc-700 text-zinc-100 hover:border-zinc-400 transition-colors cursor-pointer"
+                      >
+                        Load More Upcoming Episodes (
+                        {filteredCountdownItems.length -
+                          visibleCountdownItems.length}{' '}
+                        remaining)
+                      </button>
+                    </div>
+                  )}
+              </>
+            ) : (
+              <>
+                {catalogError && (
+                  <div className="bg-zinc-900 border border-red-900/70 p-8 text-center mb-8">
+                    <p className="text-sm text-red-300 mb-4">{catalogError}</p>
+                    <button
+                      type="button"
+                      onClick={() => loadCatalog(true)}
+                      className="px-4 py-2 text-sm font-medium bg-zinc-100 text-zinc-950 hover:bg-white cursor-pointer"
+                    >
+                      Retry API Import
+                    </button>
+                  </div>
+                )}
+
+                {(catalogLoading || searchLoading) && (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 lg:gap-4">
+                    {Array.from({ length: 12 }).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className="bg-zinc-900 border border-zinc-800 overflow-hidden"
+                      >
+                        <div className="aspect-[2/3] bg-zinc-800" />
+                        <div className="p-3 space-y-2">
+                          <div className="h-3 w-16 bg-zinc-800" />
+                          <div className="h-4 w-3/4 bg-zinc-700" />
+                          <div className="h-3 w-1/2 bg-zinc-800" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {!catalogLoading && !searchLoading && visibleItems.length === 0 && (
+                  <div className="bg-zinc-900 border border-zinc-800 p-12 text-center">
+                    <h3 className="font-serif text-xl font-semibold text-zinc-50 mb-2">
+                      No matching titles found
+                    </h3>
+                    <p className="text-sm text-zinc-400 max-w-md mx-auto mb-6">
+                      Try another search query, clear your genre filter, or add this movie or TV show directly to the community index.
+                    </p>
+                    <div className="flex items-center justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setGenreFilter('all');
+                        }}
+                        className="px-4 py-2 text-sm font-medium border border-zinc-700 text-zinc-200 hover:border-zinc-400 cursor-pointer"
+                      >
+                        Reset Filters
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSubmitPreselected(null);
+                          setSubmitInitialLinkType('stream');
+                          setSubmitModalOpen(true);
+                        }}
+                        className="px-4 py-2 text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 cursor-pointer"
+                      >
+                        Submit New Title &amp; Link
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {!catalogLoading && !searchLoading && visibleItems.length > 0 && (
+                  <>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 lg:gap-4">
+                      {visibleItems.map((item) => (
+                        <MediaCard
+                          key={item.mediaKey}
+                          item={item}
+                          linkCount={linksByMediaKey.get(item.mediaKey)?.length ?? 0}
+                          onSelect={(it) => setSelectedTitle(it)}
+                        />
+                      ))}
+                    </div>
+
+                    {filteredItems.length > visibleItems.length && (
+                      <div className="mt-10 flex items-center justify-center">
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCount((prev) => prev + 24)}
+                          className="px-6 py-3 text-sm font-medium bg-zinc-900 border border-zinc-700 text-zinc-100 hover:border-zinc-400 transition-colors cursor-pointer"
+                        >
+                          Load More Titles ({filteredItems.length - visibleItems.length} remaining)
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </section>
+      </main>
+
+      {/* Clean Minimal Footer */}
+      <footer className="border-t border-zinc-800 bg-zinc-900/50 py-8">
+        <div className="max-w-[1440px] mx-auto px-6 lg:px-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-400">
+          <div className="flex items-center gap-3">
+            <span className="font-serif text-sm font-semibold text-zinc-100">
+              CineArchive
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>Catalog powered by iTunes Movies &amp; TVMaze APIs</span>
+          </div>
+          <div className="flex items-center gap-5">
+            <button
+              type="button"
+              onClick={() => {
+                setSubmitPreselected(null);
+                setSubmitInitialLinkType('stream');
+                setSubmitModalOpen(true);
+              }}
+              className="text-zinc-300 hover:text-zinc-50 font-medium cursor-pointer"
+            >
+              Submit a Link
+            </button>
+            {isModerator && (
+              <button
+                type="button"
+                onClick={() => {
+                  setModerationTab('queue');
+                  setModerationOpen(true);
+                }}
+                className="text-zinc-300 hover:text-zinc-50 font-medium cursor-pointer"
+              >
+                {isAdmin ? 'Admin Console' : 'Verification Queue'}
+              </button>
+            )}
+            {user ? (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="text-zinc-300 hover:text-zinc-50 cursor-pointer"
+              >
+                Log Out
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openAuthModal('login')}
+                  className="text-zinc-300 hover:text-zinc-50 cursor-pointer"
+                >
+                  Log In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openAuthModal('signup')}
+                  className="text-zinc-300 hover:text-zinc-50 font-medium cursor-pointer"
+                >
+                  Create Account
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </footer>
+
+      {/* Modals */}
+      <TitleDetailModal
+        item={selectedTitle}
+        links={
+          selectedTitle
+            ? linksByMediaKey.get(selectedTitle.mediaKey) ?? []
+            : []
+        }
+        titleLinkCount={
+          selectedTitle
+            ? Math.max(
+                titleCounters.get(selectedTitle.mediaKey) ?? 0,
+                totalLinksCountByMediaKey.get(selectedTitle.mediaKey) ?? 0
+              )
+            : 0
+        }
+        userLinkCount={userLinkCount}
+        linkSettings={linkSettings}
+        modalAd={modalAd}
+        voteCounts={voteCounts}
+        userVotes={userVotes}
+        user={user}
+        role={currentRole}
+        onClose={() => setSelectedTitle(null)}
+        onOpenAuth={openAuthModal}
+        onConfigureAd={() => {
+          setModerationTab('ad');
+          setModerationAdSlot('modal_320x100');
+          setModerationOpen(true);
+        }}
+        onConfigureHostOrder={() => {
+          setModerationTab('policy');
+          setModerationOpen(true);
+        }}
+        onAddLink={handleAddLink}
+        onToggleVote={handleToggleVote}
+        onModerateLink={handleModerateLink}
+        onDeleteLink={handleDeleteLink}
+        onReportLink={handleOpenReportModal}
+        onDeleteSubmittedTitle={handleDeleteSubmittedTitle}
+      />
+
+      <SubmitModal
+        isOpen={submitModalOpen}
+        initialMode={submitInitialMode}
+        user={user}
+        role={currentRole}
+        catalogItems={allCombinedItems}
+        mediaLinks={mediaLinks}
+        preselectedTarget={submitPreselected}
+        initialLinkType={submitInitialLinkType}
+        linkSettings={linkSettings}
+        titleCounters={titleCounters}
+        linksCountByMediaKey={totalLinksCountByMediaKey}
+        userLinkCount={userLinkCount}
+        onClose={() => setSubmitModalOpen(false)}
+        onOpenAuth={openAuthModal}
+        onSubmitLinkToExisting={handleAddLink}
+        onSubmitNewTitle={handleAddNewTitle}
+      />
+
+      <ModerationConsoleModal
+        isOpen={moderationOpen}
+        initialTab={moderationTab}
+        initialAdSlot={moderationAdSlot}
+        currentUserId={user?.uid ?? ''}
+        currentRole={currentRole}
+        links={mediaLinks}
+        reports={linkReports}
+        members={allMembers}
+        linkSettings={linkSettings}
+        heroAd={heroAd}
+        modalAd={modalAd}
+        onClose={() => setModerationOpen(false)}
+        onModerateLink={handleModerateLink}
+        onDeleteLink={handleDeleteLink}
+        onDismissReports={handleDismissReports}
+        onUpdateMemberRole={handleUpdateMemberRole}
+        onSaveLinkSettings={handleSaveLinkSettings}
+        onSaveAdSlot={handleSaveAdSlot}
+      />
+
+      <ReportLinkModal
+        link={reportTargetLink}
+        onClose={() => setReportTargetLink(null)}
+        onSubmitReport={handleSubmitReport}
+      />
+
+      <AuthModal
+        isOpen={authModalOpen}
+        initialMode={authInitialMode}
+        authStatus={authStatus}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={handleAuthenticated}
+      />
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 bg-zinc-900 text-zinc-100 px-4 py-3 text-sm shadow-2xl flex items-center gap-3 border border-zinc-700"
+        >
+          <span>{toast}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss message"
+            className="text-zinc-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

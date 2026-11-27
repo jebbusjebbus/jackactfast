@@ -1,0 +1,421 @@
+import type {
+  AdSlotId,
+  AuthStatus,
+  AuthUser,
+  CatalogItem,
+  HeroAdRecord,
+  LinkCategory,
+  LinkReportRecord,
+  LinkSettingsRecord,
+  LinkVoteRecord,
+  MediaLinkRecord,
+  MediaType,
+  MemberProfileRecord,
+  MemberRole,
+  SubmittedTitleRecord,
+  CountdownShowFilter,
+  CountdownSourceFilter,
+  TvCountdownItem,
+  TvSeasonGroup,
+  VerificationStatus,
+} from '../types/media';
+
+export function formatSeasonEpisodeTag(
+  link: Pick<MediaLinkRecord, 'seasonNumber' | 'episodeNumber' | 'episodeTitle'>
+): string | null {
+  if (link.seasonNumber && link.episodeNumber) {
+    const titlePart = link.episodeTitle ? ` — ${link.episodeTitle}` : '';
+    return `S${link.seasonNumber} · E${link.episodeNumber}${titlePart}`;
+  }
+  if (link.seasonNumber) {
+    return `Season ${link.seasonNumber}`;
+  }
+  return null;
+}
+
+export const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
+  submitter: 'Submitter',
+  approved_submitter: 'Approved Submitter',
+  moderator: 'Moderator',
+  admin: 'Admin',
+};
+
+export interface CommunitySnapshot {
+  settings: LinkSettingsRecord;
+  heroAd?: HeroAdRecord;
+  modalAd?: HeroAdRecord;
+  titles: SubmittedTitleRecord[];
+  links: MediaLinkRecord[];
+  votes: LinkVoteRecord[];
+  reports?: LinkReportRecord[];
+  titleCounts: Record<string, number>;
+  userLinkCount: number;
+}
+
+export interface AuthSessionResponse {
+  token: string;
+  user: AuthUser;
+  userLinkCount: number;
+}
+
+async function apiRequest<T>(
+  url: string,
+  options: {
+    method?: string;
+    token?: string | null;
+    body?: unknown;
+  } = {}
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  };
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (options.token) {
+    headers['Authorization'] = `Bearer ${options.token}`;
+  }
+
+  const res = await fetch(url, {
+    method: options.method || 'GET',
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const msg =
+      typeof data['error'] === 'string'
+        ? data['error']
+        : `Request failed (${res.status})`;
+    throw new Error(msg);
+  }
+  return data as T;
+}
+
+export async function fetchAuthStatus(): Promise<AuthStatus> {
+  return apiRequest<AuthStatus>('/api/auth/status');
+}
+
+export async function signupWithHandle(input: {
+  handle: string;
+  password: string;
+  claimAdmin?: boolean;
+  adminPasscode?: string;
+}): Promise<AuthSessionResponse> {
+  return apiRequest<AuthSessionResponse>('/api/auth/signup', {
+    method: 'POST',
+    body: input,
+  });
+}
+
+export async function loginWithHandle(input: {
+  handle: string;
+  password: string;
+}): Promise<AuthSessionResponse> {
+  return apiRequest<AuthSessionResponse>('/api/auth/login', {
+    method: 'POST',
+    body: input,
+  });
+}
+
+export async function fetchCurrentUser(token: string): Promise<{
+  user: AuthUser;
+  userLinkCount: number;
+}> {
+  return apiRequest<{ user: AuthUser; userLinkCount: number }>('/api/auth/me', {
+    token,
+  });
+}
+
+export async function claimAdminRole(
+  token: string,
+  adminPasscode = ''
+): Promise<{ user: AuthUser }> {
+  return apiRequest<{ user: AuthUser }>('/api/auth/claim-admin', {
+    method: 'POST',
+    token,
+    body: { adminPasscode },
+  });
+}
+
+export async function fetchCommunitySnapshot(
+  token?: string | null
+): Promise<CommunitySnapshot> {
+  return apiRequest<CommunitySnapshot>('/api/community', { token });
+}
+
+export async function fetchTvEpisodes(
+  externalId: string,
+  sourceApi?: 'itunes' | 'tvmaze' | 'tmdb' | 'community',
+  forceRefresh = false
+): Promise<TvSeasonGroup[]> {
+  let cleanId = externalId;
+  if (sourceApi === 'tmdb' || externalId.startsWith('tmdb_')) {
+    const numMatch = externalId.match(/(\d{1,10})$/);
+    if (!numMatch) return [];
+    cleanId = `tmdb_tv_${numMatch[1]}`;
+  } else {
+    cleanId = externalId.replace(/^tvmaze_/, '');
+  }
+  const res = await apiRequest<{ seasons?: TvSeasonGroup[] }>(
+    `/api/tv/${encodeURIComponent(cleanId)}/episodes${forceRefresh ? '?refresh=1' : ''}`
+  );
+  return Array.isArray(res.seasons) ? res.seasons : [];
+}
+
+export async function fetchTvCountdown(options?: {
+  source?: CountdownSourceFilter;
+  filter?: CountdownShowFilter;
+  refresh?: boolean;
+}): Promise<{
+  items: TvCountdownItem[];
+  totalCount: number;
+  fetchedAt: number;
+  cached: boolean;
+}> {
+  const params = new URLSearchParams();
+  params.set('source', options?.source ?? 'all');
+  params.set('filter', options?.filter ?? 'all');
+  if (options?.refresh) {
+    params.set('refresh', '1');
+  }
+  return apiRequest<{
+    items: TvCountdownItem[];
+    totalCount: number;
+    fetchedAt: number;
+    cached: boolean;
+  }>(`/api/tv/countdown?${params.toString()}`);
+}
+
+export async function searchTitleDatabase(
+  query: string,
+  mediaType: 'all' | 'movie' | 'tv' = 'all'
+): Promise<{
+  items: CatalogItem[];
+  source: 'tmdb' | 'fallback';
+  tmdbConfigured: boolean;
+}> {
+  return apiRequest<{
+    items: CatalogItem[];
+    source: 'tmdb' | 'fallback';
+    tmdbConfigured: boolean;
+  }>(
+    `/api/tmdb/search?q=${encodeURIComponent(query)}&type=${encodeURIComponent(mediaType)}`
+  );
+}
+
+export async function fetchTmdbTitleDetails(
+  mediaType: MediaType,
+  externalId: string
+): Promise<CatalogItem | null> {
+  const match = externalId.match(/(\d{1,10})$/);
+  if (!match) return null;
+  const res = await apiRequest<{ item?: CatalogItem }>(
+    `/api/tmdb/details/${encodeURIComponent(mediaType)}/${encodeURIComponent(match[1])}`
+  );
+  return res.item ?? null;
+}
+
+export interface CreateLinkInput {
+  target: Pick<
+    CatalogItem,
+    'mediaKey' | 'title' | 'mediaType' | 'posterUrl' | 'releaseYear'
+  >;
+  url: string;
+  linkType: LinkCategory;
+  label: string;
+  notes: string;
+  seasonNumber?: number | null;
+  episodeNumber?: number | null;
+  episodeTitle?: string;
+}
+
+export async function submitMediaLink(
+  token: string,
+  input: CreateLinkInput
+): Promise<MediaLinkRecord> {
+  const res = await apiRequest<{ link: MediaLinkRecord }>('/api/links', {
+    method: 'POST',
+    token,
+    body: input,
+  });
+  return res.link;
+}
+
+export interface CreateTitleWithLinkInput {
+  title: string;
+  mediaType: MediaType;
+  releaseYear: number;
+  genre: string;
+  creatorOrNetwork: string;
+  description: string;
+  posterUrl: string;
+  sourceApi?: 'community' | 'itunes' | 'tvmaze' | 'tmdb';
+  externalId?: string;
+  url?: string;
+  linkType?: LinkCategory;
+  label?: string;
+  notes?: string;
+  seasonNumber?: number | null;
+  episodeNumber?: number | null;
+  episodeTitle?: string;
+}
+
+export async function submitNewTitleWithLink(
+  token: string,
+  input: CreateTitleWithLinkInput
+): Promise<{ title: SubmittedTitleRecord; link: MediaLinkRecord | null }> {
+  return apiRequest<{ title: SubmittedTitleRecord; link: MediaLinkRecord | null }>(
+    '/api/titles',
+    {
+      method: 'POST',
+      token,
+      body: input,
+    }
+  );
+}
+
+export async function moderateMediaLink(
+  token: string,
+  linkId: string,
+  verificationStatus: VerificationStatus,
+  moderationNote = ''
+): Promise<void> {
+  await apiRequest<{ ok: boolean }>(
+    `/api/links/${encodeURIComponent(linkId)}/moderate`,
+    {
+      method: 'PATCH',
+      token,
+      body: { verificationStatus, moderationNote },
+    }
+  );
+}
+
+export async function deleteMediaLink(
+  token: string,
+  linkId: string
+): Promise<void> {
+  await apiRequest<{ ok: boolean }>(`/api/links/${encodeURIComponent(linkId)}`, {
+    method: 'DELETE',
+    token,
+  });
+}
+
+export async function deleteSubmittedTitle(
+  token: string,
+  titleId: string
+): Promise<void> {
+  await apiRequest<{ ok: boolean }>(
+    `/api/titles/${encodeURIComponent(titleId)}`,
+    {
+      method: 'DELETE',
+      token,
+    }
+  );
+}
+
+export async function toggleLinkVote(
+  token: string,
+  linkId: string
+): Promise<{ voted: boolean }> {
+  return apiRequest<{ voted: boolean }>(
+    `/api/links/${encodeURIComponent(linkId)}/vote`,
+    {
+      method: 'POST',
+      token,
+    }
+  );
+}
+
+export async function reportMediaLink(
+  token: string | null | undefined,
+  linkId: string,
+  reason: string,
+  details = ''
+): Promise<void> {
+  await apiRequest<{ ok: boolean }>(
+    `/api/links/${encodeURIComponent(linkId)}/report`,
+    {
+      method: 'POST',
+      token: token || undefined,
+      body: { reason, details },
+    }
+  );
+}
+
+export async function dismissLinkReports(
+  token: string,
+  linkId: string
+): Promise<void> {
+  await apiRequest<{ ok: boolean }>(
+    `/api/links/${encodeURIComponent(linkId)}/reports`,
+    {
+      method: 'DELETE',
+      token,
+    }
+  );
+}
+
+export async function fetchAdminMembers(
+  token: string
+): Promise<MemberProfileRecord[]> {
+  const res = await apiRequest<{ members: MemberProfileRecord[] }>(
+    '/api/admin/members',
+    { token }
+  );
+  return res.members;
+}
+
+export async function updateMemberRole(
+  token: string,
+  uid: string,
+  role: MemberRole
+): Promise<void> {
+  await apiRequest<{ ok: boolean }>(
+    `/api/admin/members/${encodeURIComponent(uid)}/role`,
+    {
+      method: 'PATCH',
+      token,
+      body: { role },
+    }
+  );
+}
+
+export async function saveLinkSettings(
+  token: string,
+  settings: {
+    allowedDomains: string[];
+    maxLinksPerTitle: number;
+    maxLinksPerUser: number;
+  }
+): Promise<LinkSettingsRecord> {
+  const res = await apiRequest<{ settings: LinkSettingsRecord }>(
+    '/api/admin/settings',
+    {
+      method: 'PUT',
+      token,
+      body: settings,
+    }
+  );
+  return res.settings;
+}
+
+export async function saveAdSlot(
+  token: string,
+  slotId: AdSlotId,
+  ad: {
+    imageUrl: string;
+    targetUrl: string;
+    title: string;
+    subtitle: string;
+    ctaLabel: string;
+  }
+): Promise<HeroAdRecord> {
+  const res = await apiRequest<{ ad: HeroAdRecord }>('/api/admin/ad', {
+    method: 'PUT',
+    token,
+    body: { slotId, ...ad },
+  });
+  return res.ad;
+}

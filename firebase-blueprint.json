@@ -1,0 +1,442 @@
+{
+  "entities": {
+    "LinkSettings": {
+      "title": "LinkSettings",
+      "description": "Global policy controlling allowed submission domains and maximum link caps.",
+      "type": "object",
+      "properties": {
+        "allowedDomains": {
+          "type": "array",
+          "description": "List of lowercase hostnames permitted for link submissions."
+        },
+        "maxLinksPerTitle": {
+          "type": "number",
+          "description": "Maximum number of links allowed per movie or TV show."
+        },
+        "maxLinksPerUser": {
+          "type": "number",
+          "description": "Maximum number of links a single non-admin user may submit."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the admin who last updated policy settings.",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last policy update."
+        }
+      },
+      "required": ["allowedDomains", "maxLinksPerTitle", "maxLinksPerUser", "updatedBy", "updatedAt"]
+    },
+    "MediaLinkCounter": {
+      "title": "MediaLinkCounter",
+      "description": "Atomic per-title link counter enforcing maxLinksPerTitle.",
+      "type": "object",
+      "properties": {
+        "mediaKey": {
+          "type": "string",
+          "description": "Canonical movie or TV show key.",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-:]+$"
+        },
+        "count": {
+          "type": "number",
+          "description": "Current number of links attached to this title."
+        },
+        "lastLinkId": {
+          "type": "string",
+          "description": "Most recent mediaLinks document ID included in the atomic batch.",
+          "maxLength": 128
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Public visibility for displaying remaining capacity.",
+          "enum": ["public"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of counter update."
+        }
+      },
+      "required": ["mediaKey", "count", "lastLinkId", "visibility", "updatedAt"]
+    },
+    "UserLinkCounter": {
+      "title": "UserLinkCounter",
+      "description": "Atomic per-user link submission counter enforcing maxLinksPerUser.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the submitter.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "count": {
+          "type": "number",
+          "description": "Total active links submitted by this user."
+        },
+        "lastLinkId": {
+          "type": "string",
+          "description": "Most recent mediaLinks document ID included in the atomic batch.",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of counter update."
+        }
+      },
+      "required": ["uid", "count", "lastLinkId", "updatedAt"]
+    },
+    "MemberProfile": {
+      "title": "MemberProfile",
+      "description": "Registered member profile and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Member email address (PII, restricted to owner and admin).",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Member display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "description": "Member tier controlling permissions.",
+          "enum": ["submitter", "moderator", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile registration."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile or role update."
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "SubmittedTitle": {
+      "title": "SubmittedTitle",
+      "description": "A community-submitted movie or TV show entry in the directory.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document identifier.",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the movie or TV show.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "mediaType": {
+          "type": "string",
+          "description": "Whether the entry is a movie or a TV show.",
+          "enum": ["movie", "tv"]
+        },
+        "releaseYear": {
+          "type": "number",
+          "description": "Release or premiere year."
+        },
+        "genre": {
+          "type": "string",
+          "description": "Primary genre label.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "description": "Editorial summary or synopsis.",
+          "maxLength": 1000
+        },
+        "posterUrl": {
+          "type": "string",
+          "description": "Optional HTTPS poster image URL.",
+          "maxLength": 600
+        },
+        "creatorOrNetwork": {
+          "type": "string",
+          "description": "Director, creator, or broadcast network.",
+          "maxLength": 120
+        },
+        "sourceApi": {
+          "type": "string",
+          "description": "Origin of the title metadata.",
+          "enum": ["community", "itunes", "tvmaze", "tmdb"]
+        },
+        "externalId": {
+          "type": "string",
+          "description": "Optional external API reference ID.",
+          "maxLength": 120
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Directory visibility state.",
+          "enum": ["public"]
+        },
+        "authorId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the submitter.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Display name of the submitter.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "mediaType",
+        "releaseYear",
+        "genre",
+        "description",
+        "posterUrl",
+        "creatorOrNetwork",
+        "sourceApi",
+        "externalId",
+        "visibility",
+        "authorId",
+        "authorName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MediaLink": {
+      "title": "MediaLink",
+      "description": "A community-submitted link attached to an API-imported or community-submitted movie or TV show.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document identifier.",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mediaKey": {
+          "type": "string",
+          "description": "Canonical identifier linking to a movie or TV show.",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-:]+$"
+        },
+        "mediaTitle": {
+          "type": "string",
+          "description": "Title of the movie or TV show.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "mediaType": {
+          "type": "string",
+          "description": "Whether the linked work is a movie or TV show.",
+          "enum": ["movie", "tv"]
+        },
+        "mediaPosterUrl": {
+          "type": "string",
+          "description": "Poster thumbnail URL for feed context.",
+          "maxLength": 600
+        },
+        "mediaYear": {
+          "type": "number",
+          "description": "Release year of the linked title."
+        },
+        "url": {
+          "type": "string",
+          "description": "Submitted HTTP/HTTPS destination URL matching an allowed domain.",
+          "minLength": 10,
+          "maxLength": 800,
+          "pattern": "^https?://[a-zA-Z0-9.\\-]+(/.*|\\?.*|#.*)?$"
+        },
+        "domain": {
+          "type": "string",
+          "description": "Extracted lowercase destination hostname.",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "linkType": {
+          "type": "string",
+          "description": "Classification of the submitted link.",
+          "enum": ["stream", "trailer", "official", "review", "archive"]
+        },
+        "label": {
+          "type": "string",
+          "description": "Short human-readable link label or platform name.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional brief context note from the submitter.",
+          "maxLength": 400
+        },
+        "verificationStatus": {
+          "type": "string",
+          "description": "Moderation verification status.",
+          "enum": ["pending", "verified", "rejected"]
+        },
+        "verifiedBy": {
+          "type": "string",
+          "description": "UID of the moderator or admin who reviewed the link.",
+          "maxLength": 128
+        },
+        "verifiedByName": {
+          "type": "string",
+          "description": "Display name of the moderator or admin who reviewed the link.",
+          "maxLength": 100
+        },
+        "moderationNote": {
+          "type": "string",
+          "description": "Optional note left by a moderator or admin.",
+          "maxLength": 300
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Directory visibility state.",
+          "enum": ["public"]
+        },
+        "authorId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the submitter.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Display name of the submitter.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "id",
+        "mediaKey",
+        "mediaTitle",
+        "mediaType",
+        "mediaPosterUrl",
+        "mediaYear",
+        "url",
+        "domain",
+        "linkType",
+        "label",
+        "notes",
+        "verificationStatus",
+        "verifiedBy",
+        "verifiedByName",
+        "moderationNote",
+        "visibility",
+        "authorId",
+        "authorName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LinkVote": {
+      "title": "LinkVote",
+      "description": "A verified user upvote on a submitted media link.",
+      "type": "object",
+      "properties": {
+        "linkId": {
+          "type": "string",
+          "description": "Target mediaLinks document ID.",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the voter.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Visibility state for vote tally queries.",
+          "enum": ["public"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the vote."
+        }
+      },
+      "required": ["linkId", "authorId", "visibility", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/linkSettings/{settingsId}": {
+      "schema": { "$ref": "#/entities/LinkSettings" },
+      "description": "Global domain allowlist and link submission capacity caps."
+    },
+    "/mediaLinkCounters/{mediaKey}": {
+      "schema": { "$ref": "#/entities/MediaLinkCounter" },
+      "description": "Atomic link counts per movie or TV show."
+    },
+    "/userLinkCounters/{uid}": {
+      "schema": { "$ref": "#/entities/UserLinkCounter" },
+      "description": "Atomic link counts per submitter."
+    },
+    "/memberProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/MemberProfile" },
+      "description": "Member profiles storing isolated PII (email) and admin-managed RBAC tiers."
+    },
+    "/submittedTitles/{titleId}": {
+      "schema": { "$ref": "#/entities/SubmittedTitle" },
+      "description": "Community-submitted movies and TV shows."
+    },
+    "/mediaLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/MediaLink" },
+      "description": "User-submitted and moderator-verified links for movies and TV shows."
+    },
+    "/linkVotes/{voteId}": {
+      "schema": { "$ref": "#/entities/LinkVote" },
+      "description": "One-per-user upvote records referencing mediaLinks documents."
+    }
+  }
+}

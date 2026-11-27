@@ -1,0 +1,2709 @@
+import express, { type Request, type Response } from 'express';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+import { createServer as createViteServer } from 'vite';
+import {
+  db,
+  DEFAULT_ALLOWED_DOMAINS,
+  getDbPath,
+  withImmediateTransaction,
+} from './server/db.ts';
+import {
+  createSessionToken,
+  hashPassword,
+  isEnvPasscodeConfigured,
+  verifyAdminPasscode,
+  verifyPassword,
+  verifySessionToken,
+} from './server/auth.ts';
+import {
+  derivePlatformLabelFromDomain,
+  FIELD_LIMITS,
+  generateId,
+  normalizeDomainEntry,
+  sanitizeText,
+  VALID_QUALITY_NOTES,
+  validateAllowedLinkUrl,
+  validateHandle,
+  validateMediaKey,
+  validateOptionalPosterUrl,
+  validateSafeHttpUrl,
+} from './server/validation.ts';
+
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const PORT = Number(process.env.PORT) || 3000;
+
+type MemberRole = 'submitter' | 'approved_submitter' | 'moderator' | 'admin';
+type LinkCategory = 'stream' | 'trailer' | 'official' | 'review' | 'archive';
+type VerificationStatus = 'pending' | 'verified' | 'rejected';
+
+interface AuthUser {
+  uid: string;
+  handle: string;
+  role: MemberRole;
+}
+
+const VALID_ROLES = new Set<MemberRole>([
+  'submitter',
+  'approved_submitter',
+  'moderator',
+  'admin',
+]);
+const VALID_LINK_TYPES = new Set<LinkCategory>([
+  'stream',
+  'trailer',
+  'official',
+  'review',
+  'archive',
+]);
+const VALID_STATUSES = new Set<VerificationStatus>([
+  'pending',
+  'verified',
+  'rejected',
+]);
+
+const reportIpTimestamps = new Map<string, number[]>();
+const guestLinkCooldown = new Map<string, number>();
+
+interface CatalogItem {
+  mediaKey: string;
+  externalId: string;
+  sourceApi: 'itunes' | 'tvmaze' | 'tmdb';
+  mediaType: 'movie' | 'tv';
+  title: string;
+  releaseYear: number;
+  genre: string;
+  genres: string[];
+  rating: number | null;
+  runtimeMinutes: number | null;
+  creatorOrNetwork: string;
+  description: string;
+  posterUrl: string;
+  externalUrl: string;
+  previewUrl: string;
+}
+
+interface CacheEntry {
+  items: CatalogItem[];
+  fetchedAt: number;
+  sources: string[];
+}
+
+const CATALOG_CACHE_TTL_MS = 15 * 60 * 1000;
+let catalogCache: CacheEntry | null = null;
+const searchCache = new Map<string, CacheEntry>();
+
+interface TvEpisodeItem {
+  id: number;
+  season: number;
+  number: number;
+  name: string;
+  airdate: string;
+  runtime: number | null;
+}
+
+interface TvSeasonGroup {
+  seasonNumber: number;
+  episodes: TvEpisodeItem[];
+}
+
+const tvEpisodesCache = new Map<
+  string,
+  { seasons: TvSeasonGroup[]; fetchedAt: number }
+>();
+
+interface TvCountdownItem {
+  episodeId: number;
+  episodeName: string;
+  season: number;
+  number: number;
+  airdate: string;
+  airtime: string;
+  airstamp: string;
+  runtime: number | null;
+  sourceType: 'tv' | 'web';
+  channelName: string;
+  countryCode: string;
+  language: string;
+  weight: number;
+  episodeUrl: string;
+  show: CatalogItem;
+}
+
+const COUNTDOWN_CACHE_TTL_MS = 10 * 60 * 1000;
+let countdownCache: { items: TvCountdownItem[]; fetchedAt: number } | null = null;
+
+const TMDB_GENRE_MAP: Record<number, string> = {
+  28: 'Action',
+  12: 'Adventure',
+  16: 'Animation',
+  35: 'Comedy',
+  80: 'Crime',
+  99: 'Documentary',
+  18: 'Drama',
+  10751: 'Family',
+  14: 'Fantasy',
+  36: 'History',
+  27: 'Horror',
+  10402: 'Music',
+  9648: 'Mystery',
+  10749: 'Romance',
+  878: 'Sci-Fi',
+  10770: 'TV Movie',
+  53: 'Thriller',
+  10752: 'War',
+  37: 'Western',
+  10759: 'Action & Adventure',
+  10762: 'Kids',
+  10763: 'News',
+  10764: 'Reality',
+  10765: 'Sci-Fi & Fantasy',
+  10766: 'Soap',
+  10767: 'Talk',
+  10768: 'War & Politics',
+};
+
+function getTmdbCredential(): { type: 'bearer' | 'key'; value: string } | null {
+  const token = (process.env.TMDB_ACCESS_TOKEN || '').trim();
+  if (token) {
+    return { type: 'bearer', value: token };
+  }
+  const key = (process.env.TMDB_API_KEY || '').trim();
+  if (!key) return null;
+  if (key.startsWith('eyJ') || key.length > 48) {
+    return { type: 'bearer', value: key };
+  }
+  return { type: 'key', value: key };
+}
+
+function isTmdbConfigured(): boolean {
+  return getTmdbCredential() !== null;
+}
+
+async function tmdbFetch<T>(pathWithQuery: string): Promise<T> {
+  const cred = getTmdbCredential();
+  if (!cred) {
+    throw new Error('TMDB API key is not configured.');
+  }
+
+  const url = new URL(`https://api.themoviedb.org/3${pathWithQuery}`);
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (cred.type === 'bearer') {
+    headers.Authorization = `Bearer ${cred.value}`;
+  } else {
+    url.searchParams.set('api_key', cred.value);
+  }
+
+  const res = await fetch(url.toString(), {
+    signal: AbortSignal.timeout(8000),
+    headers,
+  });
+  if (!res.ok) {
+    throw new Error(`TMDB API returned ${res.status}`);
+  }
+  return (await res.json()) as T;
+}
+
+function formatTmdbPoster(posterPath: unknown): string {
+  if (typeof posterPath !== 'string' || !posterPath.startsWith('/')) return '';
+  return `https://image.tmdb.org/t/p/w500${posterPath}`;
+}
+
+async function fetchTmdbSearch(
+  term: string,
+  mediaTypeFilter: 'all' | 'movie' | 'tv'
+): Promise<CatalogItem[]> {
+  const endpoint =
+    mediaTypeFilter === 'movie'
+      ? '/search/movie'
+      : mediaTypeFilter === 'tv'
+        ? '/search/tv'
+        : '/search/multi';
+
+  const data = await tmdbFetch<{ results?: Array<Record<string, unknown>> }>(
+    `${endpoint}?query=${encodeURIComponent(term)}&include_adult=false&language=en-US&page=1`
+  );
+  const results = Array.isArray(data?.results) ? data.results : [];
+  const items: CatalogItem[] = [];
+
+  for (const r of results) {
+    const inferredType =
+      mediaTypeFilter === 'movie' || mediaTypeFilter === 'tv'
+        ? mediaTypeFilter
+        : r.media_type === 'movie' || r.media_type === 'tv'
+          ? r.media_type
+          : null;
+    if (!inferredType) continue;
+
+    const rawId = Number(r.id);
+    if (!Number.isInteger(rawId) || rawId <= 0) continue;
+
+    const title =
+      typeof r.title === 'string'
+        ? r.title.trim()
+        : typeof r.name === 'string'
+          ? r.name.trim()
+          : '';
+    if (!title) continue;
+
+    const releaseDate =
+      typeof r.release_date === 'string'
+        ? r.release_date
+        : typeof r.first_air_date === 'string'
+          ? r.first_air_date
+          : '';
+    const releaseYear = parseYear(releaseDate);
+
+    const genreIds = Array.isArray(r.genre_ids) ? r.genre_ids : [];
+    const genres = genreIds
+      .map((gid) => TMDB_GENRE_MAP[Number(gid)])
+      .filter((g): g is string => Boolean(g));
+    const finalGenres =
+      genres.length > 0
+        ? genres.slice(0, 3)
+        : [inferredType === 'movie' ? 'Feature Film' : 'Television Series'];
+
+    const overview = typeof r.overview === 'string' ? stripHtml(r.overview) : '';
+    const posterUrl = formatTmdbPoster(r.poster_path);
+    const voteAvg = typeof r.vote_average === 'number' && r.vote_average > 0
+      ? Math.round(r.vote_average * 10) / 10
+      : null;
+
+    const externalId = `${inferredType}_${rawId}`;
+    items.push({
+      mediaKey: `tmdb_${externalId}`,
+      externalId,
+      sourceApi: 'tmdb',
+      mediaType: inferredType,
+      title,
+      releaseYear,
+      genre: finalGenres[0],
+      genres: finalGenres,
+      rating: voteAvg,
+      runtimeMinutes: null,
+      creatorOrNetwork: '',
+      description: overview || `${title} (${releaseYear}).`,
+      posterUrl,
+      externalUrl: `https://www.themoviedb.org/${inferredType}/${rawId}`,
+      previewUrl: '',
+    });
+
+    if (items.length >= 20) break;
+  }
+
+  return items;
+}
+
+async function fetchTmdbDetails(
+  mediaType: 'movie' | 'tv',
+  tmdbNumericId: string
+): Promise<CatalogItem> {
+  if (mediaType === 'movie') {
+    const data = await tmdbFetch<Record<string, unknown>>(
+      `/movie/${encodeURIComponent(tmdbNumericId)}?append_to_response=credits&language=en-US`
+    );
+    const title = typeof data.title === 'string' ? data.title.trim() : '';
+    const releaseYear = parseYear(
+      typeof data.release_date === 'string' ? data.release_date : ''
+    );
+    const rawGenres = Array.isArray(data.genres)
+      ? (data.genres as Array<{ name?: string }>)
+          .map((g) => (typeof g?.name === 'string' ? g.name.trim() : ''))
+          .filter(Boolean)
+      : [];
+    const genres = rawGenres.length > 0 ? rawGenres.slice(0, 3) : ['Feature Film'];
+
+    const credits = data.credits as
+      | { crew?: Array<{ job?: string; name?: string }> }
+      | undefined;
+    const directors = Array.isArray(credits?.crew)
+      ? credits.crew
+          .filter((c) => c?.job === 'Director' && typeof c?.name === 'string')
+          .map((c) => c.name!.trim())
+          .filter(Boolean)
+      : [];
+    const creatorOrNetwork = directors.slice(0, 2).join(', ') || 'Cinema Release';
+
+    const runtimeMinutes =
+      typeof data.runtime === 'number' && data.runtime > 0
+        ? Math.round(data.runtime)
+        : null;
+    const voteAvg =
+      typeof data.vote_average === 'number' && data.vote_average > 0
+        ? Math.round(data.vote_average * 10) / 10
+        : null;
+    const description =
+      typeof data.overview === 'string' && data.overview.trim()
+        ? stripHtml(data.overview)
+        : `${title} (${releaseYear}).`;
+
+    const externalId = `movie_${tmdbNumericId}`;
+    return {
+      mediaKey: `tmdb_${externalId}`,
+      externalId,
+      sourceApi: 'tmdb',
+      mediaType: 'movie',
+      title,
+      releaseYear,
+      genre: genres[0],
+      genres,
+      rating: voteAvg,
+      runtimeMinutes,
+      creatorOrNetwork,
+      description,
+      posterUrl: formatTmdbPoster(data.poster_path),
+      externalUrl: `https://www.themoviedb.org/movie/${tmdbNumericId}`,
+      previewUrl: '',
+    };
+  }
+
+  const data = await tmdbFetch<Record<string, unknown>>(
+    `/tv/${encodeURIComponent(tmdbNumericId)}?language=en-US`
+  );
+  const title = typeof data.name === 'string' ? data.name.trim() : '';
+  const releaseYear = parseYear(
+    typeof data.first_air_date === 'string' ? data.first_air_date : ''
+  );
+  const rawGenres = Array.isArray(data.genres)
+    ? (data.genres as Array<{ name?: string }>)
+        .map((g) => (typeof g?.name === 'string' ? g.name.trim() : ''))
+        .filter(Boolean)
+    : [];
+  const genres = rawGenres.length > 0 ? rawGenres.slice(0, 3) : ['Television Series'];
+
+  const networks = Array.isArray(data.networks)
+    ? (data.networks as Array<{ name?: string }>)
+        .map((n) => (typeof n?.name === 'string' ? n.name.trim() : ''))
+        .filter(Boolean)
+    : [];
+  const creators = Array.isArray(data.created_by)
+    ? (data.created_by as Array<{ name?: string }>)
+        .map((c) => (typeof c?.name === 'string' ? c.name.trim() : ''))
+        .filter(Boolean)
+    : [];
+  const creatorOrNetwork =
+    networks[0] || creators.slice(0, 2).join(', ') || 'Television Series';
+
+  const runTimes = Array.isArray(data.episode_run_time)
+    ? data.episode_run_time.filter((n): n is number => typeof n === 'number' && n > 0)
+    : [];
+  const runtimeMinutes = runTimes.length > 0 ? Math.round(runTimes[0]) : null;
+  const voteAvg =
+    typeof data.vote_average === 'number' && data.vote_average > 0
+      ? Math.round(data.vote_average * 10) / 10
+      : null;
+  const description =
+    typeof data.overview === 'string' && data.overview.trim()
+      ? stripHtml(data.overview)
+      : `${title} (${releaseYear}).`;
+
+  const externalId = `tv_${tmdbNumericId}`;
+  return {
+    mediaKey: `tmdb_${externalId}`,
+    externalId,
+    sourceApi: 'tmdb',
+    mediaType: 'tv',
+    title,
+    releaseYear,
+    genre: genres[0],
+    genres,
+    rating: voteAvg,
+    runtimeMinutes,
+    creatorOrNetwork,
+    description,
+    posterUrl: formatTmdbPoster(data.poster_path),
+    externalUrl: `https://www.themoviedb.org/tv/${tmdbNumericId}`,
+    previewUrl: '',
+  };
+}
+
+async function fetchTmdbTvEpisodes(tmdbNumericId: string): Promise<TvSeasonGroup[]> {
+  const showData = await tmdbFetch<{
+    seasons?: Array<{ season_number?: number }>;
+  }>(`/tv/${encodeURIComponent(tmdbNumericId)}?language=en-US`);
+
+  const seasonNumbers = (Array.isArray(showData.seasons) ? showData.seasons : [])
+    .map((s) => Number(s?.season_number))
+    .filter((n) => Number.isInteger(n) && n >= 1)
+    .sort((a, b) => a - b)
+    .slice(0, 30);
+
+  const seasonResponses = await Promise.allSettled(
+    seasonNumbers.map((sNum) =>
+      tmdbFetch<{
+        season_number?: number;
+        episodes?: Array<{
+          id?: number;
+          episode_number?: number;
+          name?: string;
+          air_date?: string;
+          runtime?: number | null;
+        }>;
+      }>(`/tv/${encodeURIComponent(tmdbNumericId)}/season/${sNum}?language=en-US`)
+    )
+  );
+
+  const groups: TvSeasonGroup[] = [];
+  for (let i = 0; i < seasonResponses.length; i++) {
+    const res = seasonResponses[i];
+    if (res.status !== 'fulfilled') continue;
+    const sNum = Number(res.value?.season_number ?? seasonNumbers[i]);
+    const rawEps = Array.isArray(res.value?.episodes) ? res.value.episodes : [];
+    const episodes: TvEpisodeItem[] = rawEps
+      .map((ep) => {
+        const epNum = Number(ep?.episode_number);
+        const epId = Number(ep?.id);
+        if (!Number.isInteger(epNum) || epNum < 1) return null;
+        return {
+          id: Number.isFinite(epId) ? epId : sNum * 10000 + epNum,
+          season: sNum,
+          number: epNum,
+          name:
+            typeof ep?.name === 'string' && ep.name.trim()
+              ? stripHtml(ep.name).slice(0, 120)
+              : `Episode ${epNum}`,
+          airdate: typeof ep?.air_date === 'string' ? ep.air_date : '',
+          runtime: typeof ep?.runtime === 'number' ? ep.runtime : null,
+        };
+      })
+      .filter((ep): ep is TvEpisodeItem => ep !== null)
+      .sort((a, b) => a.number - b.number);
+
+    groups.push({ seasonNumber: sNum, episodes });
+  }
+
+  return groups.sort((a, b) => a.seasonNumber - b.seasonNumber);
+}
+
+function stripHtml(raw: string | null | undefined): string {
+  if (!raw) return '';
+  return raw
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&rsquo;|&lsquo;/g, "'")
+    .replace(/&rdquo;|&ldquo;/g, '"')
+    .replace(/&mdash;/g, '—')
+    .replace(/&ndash;/g, '–')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function upscaleItunesPoster(url: string | undefined): string {
+  if (!url) return '';
+  const secure = url.replace(/^http:\/\//i, 'https://');
+  return secure.replace(/\/\d+x\d+bb[^/]*\.(jpg|png|webp)$/i, '/400x600bb.jpg');
+}
+
+function ensureHttps(url: string | null | undefined): string {
+  if (!url) return '';
+  return url.replace(/^http:\/\//i, 'https://');
+}
+
+function parseYear(dateStr: string | undefined | null): number {
+  if (!dateStr) return 2024;
+  const match = dateStr.match(/\b(18\d{2}|19\d{2}|20\d{2})\b/);
+  if (match) return Number(match[1]);
+  const parsed = new Date(dateStr).getFullYear();
+  return Number.isFinite(parsed) && parsed >= 1888 ? parsed : 2024;
+}
+
+async function fetchItunesTopMovies(): Promise<CatalogItem[]> {
+  const res = await fetch('https://itunes.apple.com/us/rss/topmovies/limit=36/json', {
+    signal: AbortSignal.timeout(8000),
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) {
+    throw new Error(`iTunes RSS returned ${res.status}`);
+  }
+  const data = (await res.json()) as {
+    feed?: { entry?: Array<Record<string, unknown>> };
+  };
+  const entries = Array.isArray(data?.feed?.entry) ? data.feed.entry : [];
+
+  const items: CatalogItem[] = [];
+  for (const entry of entries) {
+    const idObj = entry['id'] as { attributes?: { 'im:id'?: string } } | undefined;
+    const extId = idObj?.attributes?.['im:id'] || '';
+    const titleObj = entry['im:name'] as { label?: string } | undefined;
+    const title = (titleObj?.label || '').trim();
+    if (!extId || !title) continue;
+
+    const images = entry['im:image'] as Array<{ label?: string }> | undefined;
+    const rawPoster = images && images.length > 0 ? images[images.length - 1]?.label : '';
+    const posterUrl = upscaleItunesPoster(rawPoster);
+
+    const summaryObj = entry['summary'] as { label?: string } | undefined;
+    const description = stripHtml(summaryObj?.label || '');
+
+    const releaseObj = entry['im:releaseDate'] as { label?: string } | undefined;
+    const releaseYear = parseYear(releaseObj?.label);
+
+    const categoryObj = entry['category'] as { attributes?: { label?: string } } | undefined;
+    const genre = (categoryObj?.attributes?.label || 'Feature Film').trim();
+
+    const artistObj = entry['im:artist'] as { label?: string } | undefined;
+    const creatorOrNetwork = (artistObj?.label || 'Cinema Release').trim();
+
+    const rawLinks = entry['link'];
+    const linkArr = Array.isArray(rawLinks) ? rawLinks : rawLinks ? [rawLinks] : [];
+    let externalUrl = '';
+    let previewUrl = '';
+    for (const l of linkArr as Array<{ attributes?: { rel?: string; href?: string } }>) {
+      if (l?.attributes?.rel === 'alternate' && l?.attributes?.href) {
+        externalUrl = ensureHttps(l.attributes.href);
+      } else if (l?.attributes?.rel === 'enclosure' && l?.attributes?.href) {
+        previewUrl = ensureHttps(l.attributes.href);
+      }
+    }
+
+    items.push({
+      mediaKey: `itunes_${extId}`,
+      externalId: extId,
+      sourceApi: 'itunes',
+      mediaType: 'movie',
+      title,
+      releaseYear,
+      genre,
+      genres: [genre],
+      rating: null,
+      runtimeMinutes: null,
+      creatorOrNetwork,
+      description: description || `${title} (${releaseYear}) directed by ${creatorOrNetwork}.`,
+      posterUrl,
+      externalUrl,
+      previewUrl,
+    });
+  }
+  return items;
+}
+
+async function fetchItunesMovieSearch(term: string, limit = 20): Promise<CatalogItem[]> {
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=movie&entity=movie&limit=${limit}`;
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(8000),
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) {
+    throw new Error(`iTunes Search returned ${res.status}`);
+  }
+  const data = (await res.json()) as {
+    results?: Array<Record<string, unknown>>;
+  };
+  const results = Array.isArray(data?.results) ? data.results : [];
+
+  const items: CatalogItem[] = [];
+  for (const r of results) {
+    const trackId = r['trackId'];
+    const title = typeof r['trackName'] === 'string' ? r['trackName'].trim() : '';
+    if (!trackId || !title) continue;
+
+    const extId = String(trackId);
+    const posterUrl = upscaleItunesPoster(
+      typeof r['artworkUrl100'] === 'string' ? r['artworkUrl100'] : ''
+    );
+    const releaseYear = parseYear(
+      typeof r['releaseDate'] === 'string' ? r['releaseDate'] : undefined
+    );
+    const genre =
+      typeof r['primaryGenreName'] === 'string' ? r['primaryGenreName'].trim() : 'Feature Film';
+    const creatorOrNetwork =
+      typeof r['artistName'] === 'string' ? r['artistName'].trim() : 'Cinema Release';
+    const rawDesc =
+      typeof r['longDescription'] === 'string'
+        ? r['longDescription']
+        : typeof r['shortDescription'] === 'string'
+          ? r['shortDescription']
+          : '';
+    const description = stripHtml(rawDesc) || `${title} (${releaseYear}) — ${genre}.`;
+    const externalUrl = ensureHttps(
+      typeof r['trackViewUrl'] === 'string' ? r['trackViewUrl'] : ''
+    );
+    const previewUrl = ensureHttps(
+      typeof r['previewUrl'] === 'string' ? r['previewUrl'] : ''
+    );
+    const runtimeMillis = typeof r['trackTimeMillis'] === 'number' ? r['trackTimeMillis'] : 0;
+    const runtimeMinutes = runtimeMillis > 0 ? Math.round(runtimeMillis / 60000) : null;
+
+    items.push({
+      mediaKey: `itunes_${extId}`,
+      externalId: extId,
+      sourceApi: 'itunes',
+      mediaType: 'movie',
+      title,
+      releaseYear,
+      genre,
+      genres: [genre],
+      rating: null,
+      runtimeMinutes,
+      creatorOrNetwork,
+      description,
+      posterUrl,
+      externalUrl,
+      previewUrl,
+    });
+  }
+  return items;
+}
+
+interface TvMazeShow {
+  id?: number;
+  name?: string;
+  language?: string | null;
+  weight?: number | null;
+  premiered?: string | null;
+  genres?: string[];
+  rating?: { average?: number | null };
+  averageRuntime?: number | null;
+  runtime?: number | null;
+  network?: { name?: string; country?: { code?: string } | null } | null;
+  webChannel?: { name?: string; country?: { code?: string } | null } | null;
+  summary?: string | null;
+  image?: { medium?: string; original?: string } | null;
+  officialSite?: string | null;
+  url?: string | null;
+}
+
+function normalizeTvMazeShow(show: TvMazeShow): CatalogItem | null {
+  if (!show?.id || !show?.name) return null;
+  const extId = String(show.id);
+  const genres = Array.isArray(show.genres) && show.genres.length > 0 ? show.genres : ['Drama'];
+  const posterUrl = ensureHttps(show.image?.original || show.image?.medium || '');
+  const creatorOrNetwork =
+    show.network?.name || show.webChannel?.name || 'Television Series';
+  const releaseYear = parseYear(show.premiered);
+  const rating = typeof show.rating?.average === 'number' ? show.rating.average : null;
+  const runtimeMinutes =
+    typeof show.averageRuntime === 'number'
+      ? show.averageRuntime
+      : typeof show.runtime === 'number'
+        ? show.runtime
+        : null;
+  const description =
+    stripHtml(show.summary) || `${show.name} (${releaseYear}) on ${creatorOrNetwork}.`;
+  const externalUrl = ensureHttps(show.officialSite || show.url || '');
+
+  return {
+    mediaKey: `tvmaze_${extId}`,
+    externalId: extId,
+    sourceApi: 'tvmaze',
+    mediaType: 'tv',
+    title: show.name.trim(),
+    releaseYear,
+    genre: genres[0],
+    genres: genres.slice(0, 3),
+    rating,
+    runtimeMinutes,
+    creatorOrNetwork,
+    description,
+    posterUrl,
+    externalUrl,
+    previewUrl: '',
+  };
+}
+
+async function fetchTvMazeCatalog(): Promise<CatalogItem[]> {
+  const res = await fetch('https://api.tvmaze.com/shows?page=0', {
+    signal: AbortSignal.timeout(8000),
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) {
+    throw new Error(`TVMaze returned ${res.status}`);
+  }
+  const shows = (await res.json()) as TvMazeShow[];
+  if (!Array.isArray(shows)) return [];
+
+  // Select well-rated, complete series with posters for the initial archive view
+  const normalized = shows
+    .filter((s) => s.image?.medium && s.summary && (s.rating?.average ?? 0) >= 7.6)
+    .sort((a, b) => (b.rating?.average ?? 0) - (a.rating?.average ?? 0))
+    .slice(0, 36)
+    .map(normalizeTvMazeShow)
+    .filter((item): item is CatalogItem => item !== null);
+
+  return normalized;
+}
+
+async function fetchTvMazeSearch(term: string): Promise<CatalogItem[]> {
+  const url = `https://api.tvmaze.com/search/shows?q=${encodeURIComponent(term)}`;
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(8000),
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) {
+    throw new Error(`TVMaze Search returned ${res.status}`);
+  }
+  const results = (await res.json()) as Array<{ score?: number; show?: TvMazeShow }>;
+  if (!Array.isArray(results)) return [];
+
+  return results
+    .slice(0, 20)
+    .map((r) => (r.show ? normalizeTvMazeShow(r.show) : null))
+    .filter((item): item is CatalogItem => item !== null);
+}
+
+async function fetchTvMazeEpisodes(showId: string): Promise<TvSeasonGroup[]> {
+  const url = `https://api.tvmaze.com/shows/${encodeURIComponent(showId)}/episodes`;
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(8000),
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) {
+    throw new Error(`TVMaze episodes returned ${res.status}`);
+  }
+  const raw = (await res.json()) as Array<Record<string, unknown>>;
+  if (!Array.isArray(raw)) return [];
+
+  const seasonMap = new Map<number, TvEpisodeItem[]>();
+  for (const ep of raw) {
+    const id = Number(ep['id']);
+    const season = Number(ep['season']);
+    const number = Number(ep['number']);
+    const name =
+      typeof ep['name'] === 'string' ? stripHtml(ep['name']).slice(0, 120) : '';
+    if (
+      !Number.isFinite(id) ||
+      !Number.isFinite(season) ||
+      season < 1 ||
+      !Number.isFinite(number) ||
+      number < 1
+    ) {
+      continue;
+    }
+
+    const item: TvEpisodeItem = {
+      id,
+      season,
+      number,
+      name: name || `Episode ${number}`,
+      airdate: typeof ep['airdate'] === 'string' ? ep['airdate'] : '',
+      runtime: typeof ep['runtime'] === 'number' ? ep['runtime'] : null,
+    };
+
+    const list = seasonMap.get(season) ?? [];
+    list.push(item);
+    seasonMap.set(season, list);
+  }
+
+  return Array.from(seasonMap.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([seasonNumber, episodes]) => ({
+      seasonNumber,
+      episodes: episodes.sort((a, b) => a.number - b.number),
+    }));
+}
+
+interface TvMazeScheduleEpisode {
+  id?: number;
+  url?: string | null;
+  name?: string | null;
+  season?: number | null;
+  number?: number | null;
+  airdate?: string | null;
+  airtime?: string | null;
+  airstamp?: string | null;
+  runtime?: number | null;
+  show?: TvMazeShow | null;
+  _embedded?: { show?: TvMazeShow | null } | null;
+}
+
+async function fetchTvMazeScheduleDay(
+  kind: 'tv' | 'web',
+  dateStr: string
+): Promise<Array<{ kind: 'tv' | 'web'; ep: TvMazeScheduleEpisode }>> {
+  const endpoint =
+    kind === 'web'
+      ? `https://api.tvmaze.com/schedule/web?date=${encodeURIComponent(dateStr)}`
+      : `https://api.tvmaze.com/schedule?date=${encodeURIComponent(dateStr)}`;
+  const res = await fetch(endpoint, {
+    signal: AbortSignal.timeout(9000),
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) {
+    throw new Error(`TVMaze ${kind} schedule returned ${res.status}`);
+  }
+  const rows = (await res.json()) as TvMazeScheduleEpisode[];
+  if (!Array.isArray(rows)) return [];
+  return rows.map((ep) => ({ kind, ep }));
+}
+
+async function fetchTvMazeCountdown(): Promise<TvCountdownItem[]> {
+  const nowMs = Date.now();
+  const dates: string[] = [];
+  for (let offset = 0; offset <= 3; offset++) {
+    dates.push(new Date(nowMs + offset * 86400000).toISOString().slice(0, 10));
+  }
+
+  const requests: Array<
+    Promise<Array<{ kind: 'tv' | 'web'; ep: TvMazeScheduleEpisode }>>
+  > = [];
+  for (const dateStr of dates) {
+    requests.push(fetchTvMazeScheduleDay('tv', dateStr));
+    requests.push(fetchTvMazeScheduleDay('web', dateStr));
+  }
+
+  const settled = await Promise.allSettled(requests);
+  const cutoffMs = nowMs - 30 * 60 * 1000;
+  const seenEpisodeIds = new Set<number>();
+  const items: Array<TvCountdownItem & { airstampMs: number }> = [];
+
+  for (const result of settled) {
+    if (result.status !== 'fulfilled') continue;
+    for (const { kind, ep } of result.value) {
+      const episodeId = Number(ep?.id);
+      if (!Number.isInteger(episodeId) || episodeId <= 0) continue;
+      if (seenEpisodeIds.has(episodeId)) continue;
+
+      const rawShow = ep.show ?? ep._embedded?.show;
+      if (!rawShow) continue;
+      const normalizedShow = normalizeTvMazeShow(rawShow);
+      if (!normalizedShow) continue;
+
+      const airstamp = typeof ep.airstamp === 'string' ? ep.airstamp.trim() : '';
+      const airstampMs = airstamp ? Date.parse(airstamp) : Number.NaN;
+      if (!Number.isFinite(airstampMs) || airstampMs < cutoffMs) continue;
+
+      const season =
+        typeof ep.season === 'number' && Number.isFinite(ep.season) && ep.season > 0
+          ? ep.season
+          : 1;
+      const number =
+        typeof ep.number === 'number' && Number.isFinite(ep.number) && ep.number > 0
+          ? ep.number
+          : 1;
+      const episodeName =
+        stripHtml(ep.name).slice(0, 140) || `Episode ${number}`;
+
+      const channelName =
+        kind === 'web'
+          ? rawShow.webChannel?.name || rawShow.network?.name || 'Web / Streaming'
+          : rawShow.network?.name || rawShow.webChannel?.name || 'TV Network';
+      const countryCode =
+        (kind === 'web'
+          ? rawShow.webChannel?.country?.code
+          : rawShow.network?.country?.code) ||
+        rawShow.network?.country?.code ||
+        rawShow.webChannel?.country?.code ||
+        '';
+      const language =
+        typeof rawShow.language === 'string' ? rawShow.language.trim() : '';
+      const weight =
+        typeof rawShow.weight === 'number' && Number.isFinite(rawShow.weight)
+          ? rawShow.weight
+          : 0;
+
+      seenEpisodeIds.add(episodeId);
+      items.push({
+        episodeId,
+        episodeName,
+        season,
+        number,
+        airdate: typeof ep.airdate === 'string' ? ep.airdate : '',
+        airtime: typeof ep.airtime === 'string' ? ep.airtime : '',
+        airstamp,
+        runtime:
+          typeof ep.runtime === 'number' && Number.isFinite(ep.runtime)
+            ? ep.runtime
+            : normalizedShow.runtimeMinutes,
+        sourceType: kind,
+        channelName,
+        countryCode,
+        language,
+        weight,
+        episodeUrl: ensureHttps(ep.url || ''),
+        show: normalizedShow,
+        airstampMs,
+      });
+    }
+  }
+
+  if (items.length === 0) {
+    throw new Error('TVMaze countdown schedule returned no upcoming episodes.');
+  }
+
+  items.sort((a, b) => a.airstampMs - b.airstampMs);
+  return items.slice(0, 300).map(({ airstampMs: _ms, ...rest }) => rest);
+}
+
+async function buildInitialCatalog(): Promise<CacheEntry> {
+  const [itunesTop, itunesA24, tvShows] = await Promise.allSettled([
+    fetchItunesTopMovies(),
+    fetchItunesMovieSearch('criterion', 12),
+    fetchTvMazeCatalog(),
+  ]);
+
+  const seen = new Set<string>();
+  const movies: CatalogItem[] = [];
+  const shows: CatalogItem[] = [];
+  const sources: string[] = [];
+
+  if (itunesTop.status === 'fulfilled') {
+    sources.push('iTunes Top Movies API');
+    for (const item of itunesTop.value) {
+      if (!seen.has(item.mediaKey)) {
+        seen.add(item.mediaKey);
+        movies.push(item);
+      }
+    }
+  }
+  if (itunesA24.status === 'fulfilled') {
+    for (const item of itunesA24.value) {
+      if (!seen.has(item.mediaKey)) {
+        seen.add(item.mediaKey);
+        movies.push(item);
+      }
+    }
+  }
+  if (tvShows.status === 'fulfilled') {
+    sources.push('TVMaze Shows API');
+    for (const item of tvShows.value) {
+      if (!seen.has(item.mediaKey)) {
+        seen.add(item.mediaKey);
+        shows.push(item);
+      }
+    }
+  }
+
+  if (movies.length === 0 && shows.length === 0) {
+    throw new Error('All upstream movie and television APIs failed to respond.');
+  }
+
+  // Interleave movies and TV shows cleanly so "All Titles" displays a balanced editorial mix
+  const interleaved: CatalogItem[] = [];
+  const maxLen = Math.max(movies.length, shows.length);
+  for (let i = 0; i < maxLen; i++) {
+    if (i < movies.length) interleaved.push(movies[i]);
+    if (i < shows.length) interleaved.push(shows[i]);
+  }
+
+  return {
+    items: interleaved,
+    fetchedAt: Date.now(),
+    sources,
+  };
+}
+
+function getAuthUser(req: Request): AuthUser | null {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return null;
+  const token = header.slice('Bearer '.length).trim();
+  const uid = verifySessionToken(token);
+  if (!uid) return null;
+
+  const row = db
+    .prepare('SELECT id, handle, role FROM users WHERE id = ?')
+    .get(uid) as { id: string; handle: string; role: MemberRole } | undefined;
+  if (!row) return null;
+  return { uid: row.id, handle: row.handle, role: row.role };
+}
+
+function requireAuth(req: Request, res: Response): AuthUser | null {
+  const user = getAuthUser(req);
+  if (!user) {
+    res.status(401).json({ error: 'Authentication required. Please log in.' });
+    return null;
+  }
+  return user;
+}
+
+function requireModerator(req: Request, res: Response): AuthUser | null {
+  const user = requireAuth(req, res);
+  if (!user) return null;
+  if (user.role !== 'moderator' && user.role !== 'admin') {
+    res.status(403).json({ error: 'Moderator or Admin permissions required.' });
+    return null;
+  }
+  return user;
+}
+
+function requireAdmin(req: Request, res: Response): AuthUser | null {
+  const user = requireAuth(req, res);
+  if (!user) return null;
+  if (user.role !== 'admin') {
+    res.status(403).json({ error: 'Admin permissions required.' });
+    return null;
+  }
+  return user;
+}
+
+function getGlobalSettings() {
+  const row = db
+    .prepare('SELECT * FROM link_settings WHERE id = ?')
+    .get('global') as
+    | {
+        allowed_domains: string;
+        max_links_per_title: number;
+        max_links_per_user: number;
+        updated_by: string;
+        updated_at: number;
+      }
+    | undefined;
+
+  let allowedDomains: string[] = [];
+  if (row?.allowed_domains) {
+    try {
+      const parsed = JSON.parse(row.allowed_domains) as unknown;
+      if (Array.isArray(parsed)) {
+        allowedDomains = parsed.filter(
+          (d): d is string => typeof d === 'string' && d.length >= 3
+        );
+      }
+    } catch {
+      allowedDomains = [];
+    }
+  }
+  if (allowedDomains.length === 0) {
+    allowedDomains = [...DEFAULT_ALLOWED_DOMAINS];
+  }
+
+  return {
+    allowedDomains,
+    maxLinksPerTitle:
+      typeof row?.max_links_per_title === 'number' ? row.max_links_per_title : 5,
+    maxLinksPerUser:
+      typeof row?.max_links_per_user === 'number' ? row.max_links_per_user : 15,
+    updatedBy: row?.updated_by || 'system',
+    updatedAt: row?.updated_at || 0,
+  };
+}
+
+type AdSlotId = 'hero_top_right' | 'modal_320x100';
+const VALID_AD_SLOT_IDS = new Set<AdSlotId>([
+  'hero_top_right',
+  'modal_320x100',
+]);
+
+function getAdSlot(slotId: AdSlotId) {
+  const row = db
+    .prepare('SELECT * FROM ad_slots WHERE id = ?')
+    .get(slotId) as
+    | {
+        image_url: string;
+        target_url: string;
+        title: string;
+        subtitle: string;
+        cta_label: string;
+        updated_by: string;
+        updated_at: number;
+      }
+    | undefined;
+
+  return {
+    imageUrl: String(row?.image_url || ''),
+    targetUrl: String(row?.target_url || ''),
+    title: String(row?.title || ''),
+    subtitle: String(row?.subtitle || ''),
+    ctaLabel: String(row?.cta_label || ''),
+    updatedBy: String(row?.updated_by || 'system'),
+    updatedAt: Number(row?.updated_at || 0),
+  };
+}
+
+function getUserLinkCount(uid: string): number {
+  const row = db
+    .prepare('SELECT COUNT(*) AS cnt FROM media_links WHERE author_id = ?')
+    .get(uid) as { cnt: number } | undefined;
+  return Number(row?.cnt ?? 0);
+}
+
+function getAdminCount(): number {
+  const row = db
+    .prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin'")
+    .get() as { cnt: number } | undefined;
+  return Number(row?.cnt ?? 0);
+}
+
+function parseSeasonEpisodeInput(
+  mediaType: 'movie' | 'tv',
+  rawSeason: unknown,
+  rawEpisode: unknown,
+  rawEpisodeTitle: unknown
+): {
+  seasonNumber: number | null;
+  episodeNumber: number | null;
+  episodeTitle: string;
+} {
+  if (mediaType !== 'tv') {
+    return { seasonNumber: null, episodeNumber: null, episodeTitle: '' };
+  }
+
+  const parseOptionalInt = (
+    val: unknown,
+    min: number,
+    max: number,
+    fieldName: string
+  ): number | null => {
+    if (val === undefined || val === null || val === '') return null;
+    const n = Number(val);
+    if (!Number.isInteger(n) || n < min || n > max) {
+      throw new Error(
+        `VALIDATION:${fieldName} must be a whole number between ${min} and ${max}.`
+      );
+    }
+    return n;
+  };
+
+  const seasonNumber = parseOptionalInt(rawSeason, 1, 100, 'Season number');
+  const episodeNumber = parseOptionalInt(rawEpisode, 1, 2000, 'Episode number');
+
+  if (episodeNumber !== null && seasonNumber === null) {
+    throw new Error(
+      'VALIDATION:Please choose or enter a Season number before selecting an Episode.'
+    );
+  }
+
+  const episodeTitle =
+    seasonNumber !== null ? sanitizeText(rawEpisodeTitle, 120) : '';
+
+  return { seasonNumber, episodeNumber, episodeTitle };
+}
+
+function formatLinkRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    mediaKey: String(row.media_key),
+    mediaTitle: String(row.media_title),
+    mediaType: row.media_type === 'tv' ? 'tv' : 'movie',
+    mediaPosterUrl: String(row.media_poster_url || ''),
+    mediaYear: Number(row.media_year || 2024),
+    seasonNumber:
+      row.season_number !== null && row.season_number !== undefined
+        ? Number(row.season_number)
+        : null,
+    episodeNumber:
+      row.episode_number !== null && row.episode_number !== undefined
+        ? Number(row.episode_number)
+        : null,
+    episodeTitle: String(row.episode_title || ''),
+    url: String(row.url),
+    domain: String(row.domain),
+    linkType: String(row.link_type),
+    label: String(row.label),
+    notes: String(row.notes || ''),
+    verificationStatus: String(row.verification_status),
+    verifiedBy: String(row.verified_by || ''),
+    verifiedByName: String(row.verified_by_name || ''),
+    moderationNote: String(row.moderation_note || ''),
+    visibility: 'public' as const,
+    authorId: String(row.author_id),
+    authorName: String(row.author_name),
+    createdAt: Number(row.created_at || 0),
+    updatedAt: Number(row.updated_at || 0),
+  };
+}
+
+function formatTitleRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    title: String(row.title),
+    mediaType: row.media_type === 'tv' ? 'tv' : 'movie',
+    releaseYear: Number(row.release_year || 2024),
+    genre: String(row.genre),
+    description: String(row.description || ''),
+    posterUrl: String(row.poster_url || ''),
+    creatorOrNetwork: String(row.creator_or_network || ''),
+    sourceApi: String(row.source_api || 'community'),
+    externalId: String(row.external_id || ''),
+    visibility: 'public' as const,
+    authorId: String(row.author_id),
+    authorName: String(row.author_name),
+    createdAt: Number(row.created_at || 0),
+    updatedAt: Number(row.updated_at || 0),
+  };
+}
+
+async function startServer() {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '64kb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, storage: 'sqlite' });
+  });
+
+  // --- Self-Hosted Anonymous Handle Auth Routes ---
+
+  app.get('/api/auth/status', (_req, res) => {
+    res.json({
+      hasAdmin: getAdminCount() > 0,
+      envPasscodeConfigured: isEnvPasscodeConfigured(),
+    });
+  });
+
+  app.post('/api/auth/signup', async (req, res) => {
+    try {
+      const handleCheck = validateHandle(req.body?.handle);
+      if (!handleCheck.valid) {
+        res.status(400).json({ error: handleCheck.error });
+        return;
+      }
+
+      const password =
+        typeof req.body?.password === 'string' ? req.body.password : '';
+      if (password.length < 8 || password.length > 128) {
+        res.status(400).json({
+          error: 'Password must be between 8 and 128 characters.',
+        });
+        return;
+      }
+
+      const wantsAdmin = req.body?.claimAdmin === true;
+      const adminPasscode =
+        typeof req.body?.adminPasscode === 'string'
+          ? req.body.adminPasscode
+          : '';
+      const envConfigured = isEnvPasscodeConfigured();
+
+      if (wantsAdmin && envConfigured && !verifyAdminPasscode(adminPasscode)) {
+        res.status(403).json({ error: 'Invalid admin passcode.' });
+        return;
+      }
+
+      const passwordHash = await hashPassword(password);
+      const uid = generateId('usr');
+      const now = Date.now();
+      const handleLower = handleCheck.normalized.toLowerCase();
+
+      const createdRole = withImmediateTransaction<MemberRole>(() => {
+        const existing = db
+          .prepare('SELECT id FROM users WHERE handle_lower = ?')
+          .get(handleLower);
+        if (existing) {
+          throw new Error('HANDLE_TAKEN');
+        }
+
+        let role: MemberRole = 'submitter';
+        if (wantsAdmin) {
+          if (envConfigured) {
+            role = 'admin';
+          } else {
+            if (getAdminCount() > 0) {
+              throw new Error('ADMIN_ALREADY_CLAIMED');
+            }
+            role = 'admin';
+          }
+        }
+
+        db.prepare(
+          `INSERT INTO users (id, handle, handle_lower, password_hash, role, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        ).run(uid, handleCheck.normalized, handleLower, passwordHash, role, now, now);
+
+        return role;
+      });
+
+      const token = createSessionToken(uid);
+      res.status(201).json({
+        token,
+        user: { uid, handle: handleCheck.normalized, role: createdRole },
+        userLinkCount: 0,
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'HANDLE_TAKEN') {
+        res.status(409).json({
+          error: 'That handle is already taken. Please pick another handle.',
+        });
+        return;
+      }
+      if (err instanceof Error && err.message === 'ADMIN_ALREADY_CLAIMED') {
+        res.status(409).json({
+          error:
+            'An admin account has already been claimed. Sign up as a member or ask an existing admin to promote you.',
+        });
+        return;
+      }
+      console.error('Signup error:', err);
+      res.status(500).json({ error: 'Unable to create account.' });
+    }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    try {
+      const handleCheck = validateHandle(req.body?.handle);
+      if (!handleCheck.valid) {
+        res.status(400).json({ error: 'Invalid handle or password.' });
+        return;
+      }
+      const password =
+        typeof req.body?.password === 'string' ? req.body.password : '';
+      if (!password) {
+        res.status(400).json({ error: 'Password is required.' });
+        return;
+      }
+
+      const row = db
+        .prepare(
+          'SELECT id, handle, password_hash, role FROM users WHERE handle_lower = ?'
+        )
+        .get(handleCheck.normalized.toLowerCase()) as
+        | {
+            id: string;
+            handle: string;
+            password_hash: string;
+            role: MemberRole;
+          }
+        | undefined;
+
+      if (!row) {
+        res.status(401).json({ error: 'Incorrect handle or password.' });
+        return;
+      }
+
+      const ok = await verifyPassword(password, row.password_hash);
+      if (!ok) {
+        res.status(401).json({ error: 'Incorrect handle or password.' });
+        return;
+      }
+
+      const token = createSessionToken(row.id);
+      res.json({
+        token,
+        user: { uid: row.id, handle: row.handle, role: row.role },
+        userLinkCount: getUserLinkCount(row.id),
+      });
+    } catch (err) {
+      console.error('Login error:', err);
+      res.status(500).json({ error: 'Unable to log in.' });
+    }
+  });
+
+  app.get('/api/auth/me', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+    res.json({
+      user,
+      userLinkCount: getUserLinkCount(user.uid),
+    });
+  });
+
+  app.post('/api/auth/claim-admin', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+
+    const envConfigured = isEnvPasscodeConfigured();
+    const adminPasscode =
+      typeof req.body?.adminPasscode === 'string' ? req.body.adminPasscode : '';
+
+    if (envConfigured && !verifyAdminPasscode(adminPasscode)) {
+      res.status(403).json({ error: 'Invalid admin passcode.' });
+      return;
+    }
+
+    try {
+      withImmediateTransaction(() => {
+        if (!envConfigured && getAdminCount() > 0) {
+          throw new Error('ADMIN_ALREADY_CLAIMED');
+        }
+        db.prepare(
+          "UPDATE users SET role = 'admin', updated_at = ? WHERE id = ?"
+        ).run(Date.now(), user.uid);
+      });
+
+      res.json({
+        user: { uid: user.uid, handle: user.handle, role: 'admin' as MemberRole },
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'ADMIN_ALREADY_CLAIMED') {
+        res.status(409).json({
+          error: 'An admin account has already been claimed on this server.',
+        });
+        return;
+      }
+      console.error('Claim admin error:', err);
+      res.status(500).json({ error: 'Unable to claim admin role.' });
+    }
+  });
+
+  // --- Community Snapshot, Submissions, Votes, Moderation & Admin Policy ---
+
+  app.get('/api/community', (req, res) => {
+    try {
+      const viewer = getAuthUser(req);
+      const isMod = viewer?.role === 'moderator' || viewer?.role === 'admin';
+      const settings = getGlobalSettings();
+
+      const titleRows = db
+        .prepare('SELECT * FROM submitted_titles ORDER BY created_at DESC')
+        .all() as Array<Record<string, unknown>>;
+
+      const linkRows = (
+        isMod
+          ? db
+              .prepare('SELECT * FROM media_links ORDER BY created_at DESC')
+              .all()
+          : db
+              .prepare(
+                "SELECT * FROM media_links WHERE verification_status != 'rejected' ORDER BY created_at DESC"
+              )
+              .all()
+      ) as Array<Record<string, unknown>>;
+
+      const countRows = db
+        .prepare(
+          'SELECT media_key, COUNT(*) AS cnt FROM media_links GROUP BY media_key'
+        )
+        .all() as Array<{ media_key: string; cnt: number }>;
+
+      const titleCounts: Record<string, number> = {};
+      for (const r of countRows) {
+        titleCounts[r.media_key] = Number(r.cnt);
+      }
+
+      const voteRows = db
+        .prepare('SELECT id, link_id, author_id, created_at FROM link_votes')
+        .all() as Array<Record<string, unknown>>;
+
+      const reportRows = isMod
+        ? (db
+            .prepare(
+              'SELECT id, link_id, reason, details, reporter_id, reporter_name, created_at FROM link_reports ORDER BY created_at DESC'
+            )
+            .all() as Array<Record<string, unknown>>)
+        : [];
+
+      res.json({
+        settings,
+        heroAd: getAdSlot('hero_top_right'),
+        modalAd: getAdSlot('modal_320x100'),
+        titles: titleRows.map(formatTitleRow),
+        links: linkRows.map(formatLinkRow),
+        votes: voteRows.map((v) => ({
+          id: String(v.id),
+          linkId: String(v.link_id),
+          authorId: String(v.author_id),
+          visibility: 'public' as const,
+          createdAt: Number(v.created_at || 0),
+        })),
+        reports: reportRows.map((r) => ({
+          id: String(r.id),
+          linkId: String(r.link_id),
+          reason: String(r.reason),
+          details: String(r.details || ''),
+          reporterId: String(r.reporter_id || ''),
+          reporterName: String(r.reporter_name || 'Guest'),
+          createdAt: Number(r.created_at || 0),
+        })),
+        titleCounts,
+        userLinkCount: viewer ? getUserLinkCount(viewer.uid) : 0,
+      });
+    } catch (err) {
+      console.error('Community snapshot error:', err);
+      res.status(500).json({ error: 'Unable to load community archive.' });
+    }
+  });
+
+  app.post('/api/links', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+
+    try {
+      const target = req.body?.target as Record<string, unknown> | undefined;
+      const mediaKey = validateMediaKey(target?.mediaKey);
+      if (!mediaKey) {
+        res.status(400).json({ error: 'Valid target mediaKey is required.' });
+        return;
+      }
+
+      const mediaTitle =
+        sanitizeText(target?.title, FIELD_LIMITS.titleMax) || 'Untitled';
+      const mediaType: 'movie' | 'tv' =
+        target?.mediaType === 'tv' ? 'tv' : 'movie';
+      const posterCheck = validateOptionalPosterUrl(target?.posterUrl);
+      const safePoster = posterCheck.valid ? posterCheck.normalized : '';
+      const rawYear = Math.round(Number(target?.releaseYear || 2025));
+      const safeYear = Math.min(
+        FIELD_LIMITS.yearMax,
+        Math.max(
+          FIELD_LIMITS.yearMin,
+          Number.isFinite(rawYear) ? rawYear : 2025
+        )
+      );
+
+      const linkType = req.body?.linkType as LinkCategory;
+      if (!VALID_LINK_TYPES.has(linkType)) {
+        res.status(400).json({ error: 'Invalid link category.' });
+        return;
+      }
+
+      const rawLabel = sanitizeText(req.body?.label, FIELD_LIMITS.labelMax);
+      const notes = sanitizeText(req.body?.notes, FIELD_LIMITS.notesMax);
+      if (!VALID_QUALITY_NOTES.has(notes)) {
+        res.status(400).json({
+          error: 'Quality selection (SD, 720p, or 1080p) is required.',
+        });
+        return;
+      }
+
+      const rawUrl = req.body?.url;
+      const { seasonNumber, episodeNumber, episodeTitle } =
+        parseSeasonEpisodeInput(
+          mediaType,
+          req.body?.seasonNumber,
+          req.body?.episodeNumber,
+          req.body?.episodeTitle
+        );
+
+      const created = withImmediateTransaction(() => {
+        const settings = getGlobalSettings();
+        const urlCheck = validateAllowedLinkUrl(rawUrl, settings.allowedDomains);
+        if (!urlCheck.valid) {
+          throw new Error(`VALIDATION:${urlCheck.error}`);
+        }
+
+        const label =
+          rawLabel.length >= FIELD_LIMITS.labelMin
+            ? rawLabel
+            : derivePlatformLabelFromDomain(urlCheck.domain);
+
+        const domainCountRow = (
+          mediaType === 'tv'
+            ? db
+                .prepare(
+                  'SELECT COUNT(*) AS cnt FROM media_links WHERE media_key = ? AND COALESCE(season_number, 0) = ? AND COALESCE(episode_number, 0) = ? AND LOWER(domain) = ?'
+                )
+                .get(
+                  mediaKey,
+                  seasonNumber ?? 0,
+                  episodeNumber ?? 0,
+                  urlCheck.domain.toLowerCase()
+                )
+            : db
+                .prepare(
+                  'SELECT COUNT(*) AS cnt FROM media_links WHERE media_key = ? AND LOWER(domain) = ?'
+                )
+                .get(mediaKey, urlCheck.domain.toLowerCase())
+        ) as { cnt: number };
+
+        if (Number(domainCountRow.cnt) >= settings.maxLinksPerTitle) {
+          const scopeLabel =
+            mediaType === 'tv'
+              ? seasonNumber && episodeNumber
+                ? ` for S${seasonNumber} · E${episodeNumber}`
+                : seasonNumber
+                  ? ` for Season ${seasonNumber}`
+                  : ' (Series-Wide)'
+              : '';
+          throw new Error(
+            `CAP:Maximum of ${settings.maxLinksPerTitle} links from "${urlCheck.domain}" reached for "${mediaTitle}"${scopeLabel}.`
+          );
+        }
+
+        if (user.role !== 'admin') {
+          const userCountRow = db
+            .prepare(
+              'SELECT COUNT(*) AS cnt FROM media_links WHERE author_id = ?'
+            )
+            .get(user.uid) as { cnt: number };
+          if (Number(userCountRow.cnt) >= settings.maxLinksPerUser) {
+            throw new Error(
+              `CAP:You have reached your submission limit of ${settings.maxLinksPerUser} links.`
+            );
+          }
+        }
+
+        const linkId = generateId('lnk');
+        const autoVerify =
+          user.role === 'approved_submitter' ||
+          user.role === 'moderator' ||
+          user.role === 'admin';
+        const verificationStatus: VerificationStatus = autoVerify
+          ? 'verified'
+          : 'pending';
+        const now = Date.now();
+
+        db.prepare(
+          `INSERT INTO media_links (
+            id, media_key, media_title, media_type, media_poster_url, media_year,
+            season_number, episode_number, episode_title,
+            url, domain, link_type, label, notes,
+            verification_status, verified_by, verified_by_name, moderation_note,
+            author_id, author_name, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          linkId,
+          mediaKey,
+          mediaTitle,
+          mediaType,
+          safePoster,
+          safeYear,
+          seasonNumber,
+          episodeNumber,
+          episodeTitle,
+          urlCheck.normalized,
+          urlCheck.domain,
+          linkType,
+          label,
+          notes,
+          verificationStatus,
+          autoVerify ? user.uid : '',
+          autoVerify ? user.handle : '',
+          '',
+          user.uid,
+          user.handle,
+          now,
+          now
+        );
+
+        const row = db
+          .prepare('SELECT * FROM media_links WHERE id = ?')
+          .get(linkId) as Record<string, unknown>;
+        return formatLinkRow(row);
+      });
+
+      res.status(201).json({ link: created });
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith('VALIDATION:')) {
+        res.status(400).json({ error: err.message.slice('VALIDATION:'.length) });
+        return;
+      }
+      if (err instanceof Error && err.message.startsWith('CAP:')) {
+        res.status(409).json({ error: err.message.slice('CAP:'.length) });
+        return;
+      }
+      console.error('Submit link error:', err);
+      res.status(500).json({ error: 'Unable to submit link.' });
+    }
+  });
+
+  app.post('/api/titles', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+
+    try {
+      const title = sanitizeText(req.body?.title, FIELD_LIMITS.titleMax);
+      if (!title) {
+        res.status(400).json({ error: 'Title is required.' });
+        return;
+      }
+      const mediaType: 'movie' | 'tv' =
+        req.body?.mediaType === 'tv' ? 'tv' : 'movie';
+      const releaseYear = Math.round(Number(req.body?.releaseYear));
+      if (
+        !Number.isFinite(releaseYear) ||
+        releaseYear < FIELD_LIMITS.yearMin ||
+        releaseYear > FIELD_LIMITS.yearMax
+      ) {
+        res.status(400).json({
+          error: `Release year must be between ${FIELD_LIMITS.yearMin} and ${FIELD_LIMITS.yearMax}.`,
+        });
+        return;
+      }
+
+      const genre = sanitizeText(req.body?.genre, FIELD_LIMITS.genreMax);
+      if (!genre) {
+        res.status(400).json({ error: 'Genre is required.' });
+        return;
+      }
+
+      const posterCheck = validateOptionalPosterUrl(req.body?.posterUrl);
+      if (!posterCheck.valid) {
+        res.status(400).json({ error: posterCheck.error || 'Invalid poster URL.' });
+        return;
+      }
+
+      const creatorOrNetwork = sanitizeText(
+        req.body?.creatorOrNetwork,
+        FIELD_LIMITS.creatorMax
+      );
+      const description = sanitizeText(
+        req.body?.description,
+        FIELD_LIMITS.descriptionMax
+      );
+
+      const rawSourceApi = req.body?.sourceApi;
+      const sourceApi =
+        rawSourceApi === 'tvmaze' ||
+        rawSourceApi === 'itunes' ||
+        rawSourceApi === 'tmdb'
+          ? rawSourceApi
+          : 'community';
+      const rawExtId =
+        sourceApi !== 'community'
+          ? sanitizeText(req.body?.externalId, 64)
+          : '';
+      const externalId = /^[a-z0-9_-]{1,64}$/i.test(rawExtId) ? rawExtId : '';
+
+      const rawUrl =
+        typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+      const hasUrl = rawUrl.length > 0;
+
+      const linkType: LinkCategory = VALID_LINK_TYPES.has(
+        req.body?.linkType as LinkCategory
+      )
+        ? (req.body.linkType as LinkCategory)
+        : 'stream';
+
+      const rawLabel = sanitizeText(req.body?.label, FIELD_LIMITS.labelMax);
+      const notes = sanitizeText(req.body?.notes, FIELD_LIMITS.notesMax);
+      if (hasUrl && !VALID_QUALITY_NOTES.has(notes)) {
+        res.status(400).json({
+          error: 'Quality selection (SD, 720p, or 1080p) is required when adding a link.',
+        });
+        return;
+      }
+
+      const { seasonNumber, episodeNumber, episodeTitle } = hasUrl
+        ? parseSeasonEpisodeInput(
+            mediaType,
+            req.body?.seasonNumber,
+            req.body?.episodeNumber,
+            req.body?.episodeTitle
+          )
+        : { seasonNumber: null, episodeNumber: null, episodeTitle: '' };
+
+      const created = withImmediateTransaction(() => {
+        const settings = getGlobalSettings();
+        let urlCheck: {
+          valid: boolean;
+          normalized: string;
+          domain: string;
+          error?: string;
+        } | null = null;
+        let label = '';
+
+        if (hasUrl) {
+          urlCheck = validateAllowedLinkUrl(rawUrl, settings.allowedDomains);
+          if (!urlCheck.valid) {
+            throw new Error(`VALIDATION:${urlCheck.error}`);
+          }
+
+          label =
+            rawLabel.length >= FIELD_LIMITS.labelMin
+              ? rawLabel
+              : derivePlatformLabelFromDomain(urlCheck.domain);
+
+          if (user.role !== 'admin') {
+            const userCountRow = db
+              .prepare(
+                'SELECT COUNT(*) AS cnt FROM media_links WHERE author_id = ?'
+              )
+              .get(user.uid) as { cnt: number };
+            if (Number(userCountRow.cnt) >= settings.maxLinksPerUser) {
+              throw new Error(
+                `CAP:You have reached your submission limit of ${settings.maxLinksPerUser} links.`
+              );
+            }
+          }
+        }
+
+        const now = Date.now();
+        let existingTitleRow: Record<string, unknown> | undefined;
+        if (sourceApi !== 'community' && externalId) {
+          existingTitleRow = db
+            .prepare(
+              'SELECT * FROM submitted_titles WHERE source_api = ? AND external_id = ? LIMIT 1'
+            )
+            .get(sourceApi, externalId) as Record<string, unknown> | undefined;
+        }
+
+        const titleId =
+          existingTitleRow && typeof existingTitleRow.id === 'string'
+            ? existingTitleRow.id
+            : generateId('ttl');
+        const mediaKey =
+          sourceApi !== 'community' && externalId
+            ? `${sourceApi}_${externalId}`
+            : `community_${titleId}`;
+
+        if (!existingTitleRow) {
+          db.prepare(
+            `INSERT INTO submitted_titles (
+              id, title, media_type, release_year, genre, description, poster_url,
+              creator_or_network, source_api, external_id, author_id, author_name,
+              created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).run(
+            titleId,
+            title,
+            mediaType,
+            releaseYear,
+            genre,
+            description,
+            posterCheck.normalized,
+            creatorOrNetwork,
+            sourceApi,
+            externalId,
+            user.uid,
+            user.handle,
+            now,
+            now
+          );
+        }
+
+        if (hasUrl && urlCheck) {
+          const domainCountRow =
+            mediaType === 'tv'
+              ? (db
+                  .prepare(
+                    `SELECT COUNT(*) AS cnt
+                     FROM media_links
+                     WHERE media_key = ?
+                       AND LOWER(domain) = LOWER(?)
+                       AND COALESCE(season_number, 0) = COALESCE(?, 0)
+                       AND COALESCE(episode_number, 0) = COALESCE(?, 0)`
+                  )
+                  .get(
+                    mediaKey,
+                    urlCheck.domain,
+                    seasonNumber,
+                    episodeNumber
+                  ) as { cnt: number })
+              : (db
+                  .prepare(
+                    `SELECT COUNT(*) AS cnt
+                     FROM media_links
+                     WHERE media_key = ?
+                       AND LOWER(domain) = LOWER(?)`
+                  )
+                  .get(mediaKey, urlCheck.domain) as { cnt: number });
+
+          if (Number(domainCountRow.cnt) >= settings.maxLinksPerTitle) {
+            throw new Error(
+              `CAP:Maximum of ${settings.maxLinksPerTitle} links from "${urlCheck.domain}" reached for "${title}".`
+            );
+          }
+        }
+
+        let formattedLink: ReturnType<typeof formatLinkRow> | null = null;
+        if (hasUrl && urlCheck) {
+          const linkId = generateId('lnk');
+          const autoVerify =
+            user.role === 'approved_submitter' ||
+            user.role === 'moderator' ||
+            user.role === 'admin';
+          const verificationStatus: VerificationStatus = autoVerify
+            ? 'verified'
+            : 'pending';
+
+          db.prepare(
+            `INSERT INTO media_links (
+              id, media_key, media_title, media_type, media_poster_url, media_year,
+              season_number, episode_number, episode_title,
+              url, domain, link_type, label, notes,
+              verification_status, verified_by, verified_by_name, moderation_note,
+              author_id, author_name, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).run(
+            linkId,
+            mediaKey,
+            title,
+            mediaType,
+            posterCheck.normalized,
+            releaseYear,
+            seasonNumber,
+            episodeNumber,
+            episodeTitle,
+            urlCheck.normalized,
+            urlCheck.domain,
+            linkType,
+            label,
+            notes,
+            verificationStatus,
+            autoVerify ? user.uid : '',
+            autoVerify ? user.handle : '',
+            '',
+            user.uid,
+            user.handle,
+            now,
+            now
+          );
+
+          const linkRow = db
+            .prepare('SELECT * FROM media_links WHERE id = ?')
+            .get(linkId) as Record<string, unknown>;
+          formattedLink = formatLinkRow(linkRow);
+        }
+
+        const titleRow = db
+          .prepare('SELECT * FROM submitted_titles WHERE id = ?')
+          .get(titleId) as Record<string, unknown>;
+
+        return {
+          title: formatTitleRow(titleRow),
+          link: formattedLink,
+        };
+      });
+
+      res.status(201).json(created);
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith('VALIDATION:')) {
+        res.status(400).json({ error: err.message.slice('VALIDATION:'.length) });
+        return;
+      }
+      if (err instanceof Error && err.message.startsWith('CAP:')) {
+        res.status(409).json({ error: err.message.slice('CAP:'.length) });
+        return;
+      }
+      console.error('Submit title error:', err);
+      res.status(500).json({ error: 'Unable to publish new title.' });
+    }
+  });
+
+  app.patch('/api/links/:id/moderate', (req, res) => {
+    const mod = requireModerator(req, res);
+    if (!mod) return;
+
+    const linkId = sanitizeText(req.params.id, 128);
+    const verificationStatus = req.body?.verificationStatus as VerificationStatus;
+    if (!VALID_STATUSES.has(verificationStatus)) {
+      res.status(400).json({ error: 'Invalid verification status.' });
+      return;
+    }
+
+    const moderationNote = sanitizeText(req.body?.moderationNote, 300);
+    const result = db
+      .prepare(
+        `UPDATE media_links
+         SET verification_status = ?, verified_by = ?, verified_by_name = ?, moderation_note = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .run(
+        verificationStatus,
+        mod.uid,
+        mod.handle,
+        moderationNote,
+        Date.now(),
+        linkId
+      );
+
+    if (result.changes === 0) {
+      res.status(404).json({ error: 'Link not found.' });
+      return;
+    }
+
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/links/:id', (req, res) => {
+    const mod = requireModerator(req, res);
+    if (!mod) return;
+
+    const linkId = sanitizeText(req.params.id, 128);
+    const deleted = withImmediateTransaction(() => {
+      db.prepare('DELETE FROM link_votes WHERE link_id = ?').run(linkId);
+      db.prepare('DELETE FROM link_reports WHERE link_id = ?').run(linkId);
+      const resDel = db.prepare('DELETE FROM media_links WHERE id = ?').run(linkId);
+      return resDel.changes;
+    });
+
+    if (deleted === 0) {
+      res.status(404).json({ error: 'Link not found.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  app.post('/api/links/:id/report', (req, res) => {
+    const viewer = getAuthUser(req);
+    const linkId = sanitizeText(req.params.id, 128);
+    if (!linkId) {
+      res.status(400).json({ error: 'Valid link ID is required.' });
+      return;
+    }
+
+    const reason = sanitizeText(req.body?.reason, 300);
+    if (reason.length < 2) {
+      res.status(400).json({
+        error: 'Please enter a reason for reporting this link (e.g., Video deleted).',
+      });
+      return;
+    }
+    const details = sanitizeText(req.body?.details, 300);
+
+    const clientIp = req.ip || 'unknown';
+    const now = Date.now();
+    const recentWindow = (reportIpTimestamps.get(clientIp) || []).filter(
+      (ts) => now - ts < 15 * 60 * 1000
+    );
+    if (recentWindow.length >= 25) {
+      res.status(429).json({
+        error: 'Too many reports submitted recently. Please wait a few minutes.',
+      });
+      return;
+    }
+
+    const cooldownKey = `${clientIp}:${linkId}`;
+    if (!viewer) {
+      const lastGuestReport = guestLinkCooldown.get(cooldownKey) || 0;
+      if (now - lastGuestReport < 5 * 60 * 1000) {
+        res.status(429).json({
+          error: 'This link was already reported from your connection recently.',
+        });
+        return;
+      }
+    }
+
+    try {
+      const reportId = withImmediateTransaction(() => {
+        const link = db
+          .prepare('SELECT id FROM media_links WHERE id = ?')
+          .get(linkId);
+        if (!link) {
+          throw new Error('NOT_FOUND');
+        }
+
+        if (viewer) {
+          const existing = db
+            .prepare(
+              'SELECT id FROM link_reports WHERE link_id = ? AND reporter_id = ?'
+            )
+            .get(linkId, viewer.uid);
+          if (existing) {
+            throw new Error('ALREADY_REPORTED');
+          }
+        }
+
+        const countRow = db
+          .prepare('SELECT COUNT(*) AS cnt FROM link_reports WHERE link_id = ?')
+          .get(linkId) as { cnt: number };
+        if (Number(countRow.cnt) >= 25) {
+          throw new Error('ALREADY_QUEUED');
+        }
+
+        const id = generateId('rpt');
+        db.prepare(
+          `INSERT INTO link_reports (
+            id, link_id, reason, details, reporter_id, reporter_name, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          id,
+          linkId,
+          reason,
+          details,
+          viewer?.uid ?? '',
+          viewer?.handle ?? 'Guest',
+          now
+        );
+        return id;
+      });
+
+      recentWindow.push(now);
+      if (reportIpTimestamps.size > 500) {
+        reportIpTimestamps.clear();
+      }
+      reportIpTimestamps.set(clientIp, recentWindow);
+
+      if (!viewer) {
+        if (guestLinkCooldown.size > 1000) {
+          guestLinkCooldown.clear();
+        }
+        guestLinkCooldown.set(cooldownKey, now);
+      }
+
+      res.status(201).json({ ok: true, reportId });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'NOT_FOUND') {
+        res.status(404).json({ error: 'Link not found.' });
+        return;
+      }
+      if (err instanceof Error && err.message === 'ALREADY_REPORTED') {
+        res.status(409).json({ error: 'You have already reported this link.' });
+        return;
+      }
+      if (err instanceof Error && err.message === 'ALREADY_QUEUED') {
+        res.status(409).json({
+          error: 'This link has already been flagged for moderator review.',
+        });
+        return;
+      }
+      console.error('Report link error:', err);
+      res.status(500).json({ error: 'Unable to submit report.' });
+    }
+  });
+
+  app.delete('/api/links/:id/reports', (req, res) => {
+    const mod = requireModerator(req, res);
+    if (!mod) return;
+
+    const linkId = sanitizeText(req.params.id, 128);
+    db.prepare('DELETE FROM link_reports WHERE link_id = ?').run(linkId);
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/titles/:id', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    const titleId = sanitizeText(req.params.id, 128);
+    const mediaKey = `community_${titleId}`;
+    const deleted = withImmediateTransaction(() => {
+      const links = db
+        .prepare('SELECT id FROM media_links WHERE media_key = ?')
+        .all(mediaKey) as Array<{ id: string }>;
+      for (const l of links) {
+        db.prepare('DELETE FROM link_votes WHERE link_id = ?').run(l.id);
+        db.prepare('DELETE FROM link_reports WHERE link_id = ?').run(l.id);
+      }
+      db.prepare('DELETE FROM media_links WHERE media_key = ?').run(mediaKey);
+      const resDel = db
+        .prepare('DELETE FROM submitted_titles WHERE id = ?')
+        .run(titleId);
+      return resDel.changes;
+    });
+
+    if (deleted === 0) {
+      res.status(404).json({ error: 'Submitted title not found.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  app.post('/api/links/:id/vote', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+
+    const linkId = sanitizeText(req.params.id, 128);
+    try {
+      const voted = withImmediateTransaction(() => {
+        const link = db
+          .prepare('SELECT id FROM media_links WHERE id = ?')
+          .get(linkId);
+        if (!link) {
+          throw new Error('NOT_FOUND');
+        }
+
+        const existing = db
+          .prepare(
+            'SELECT id FROM link_votes WHERE link_id = ? AND author_id = ?'
+          )
+          .get(linkId, user.uid);
+        if (existing) {
+          db.prepare(
+            'DELETE FROM link_votes WHERE link_id = ? AND author_id = ?'
+          ).run(linkId, user.uid);
+          return false;
+        } else {
+          db.prepare(
+            'INSERT INTO link_votes (id, link_id, author_id, created_at) VALUES (?, ?, ?, ?)'
+          ).run(`${linkId}_${user.uid}`, linkId, user.uid, Date.now());
+          return true;
+        }
+      });
+
+      res.json({ voted });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'NOT_FOUND') {
+        res.status(404).json({ error: 'Link not found.' });
+        return;
+      }
+      console.error('Vote toggle error:', err);
+      res.status(500).json({ error: 'Unable to update vote.' });
+    }
+  });
+
+  app.get('/api/admin/members', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    const rows = db
+      .prepare(
+        'SELECT id, handle, role, created_at, updated_at FROM users ORDER BY created_at DESC'
+      )
+      .all() as Array<{
+      id: string;
+      handle: string;
+      role: MemberRole;
+      created_at: number;
+      updated_at: number;
+    }>;
+
+    res.json({
+      members: rows.map((r) => ({
+        uid: r.id,
+        handle: r.handle,
+        displayName: r.handle,
+        role: r.role,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      })),
+    });
+  });
+
+  app.patch('/api/admin/members/:uid/role', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    const targetUid = sanitizeText(req.params.uid, 128);
+    const newRole = req.body?.role as MemberRole;
+    if (!VALID_ROLES.has(newRole)) {
+      res.status(400).json({ error: 'Invalid member tier.' });
+      return;
+    }
+
+    if (targetUid === admin.uid && newRole !== 'admin') {
+      res.status(400).json({ error: 'You cannot demote your own admin role.' });
+      return;
+    }
+
+    const result = db
+      .prepare('UPDATE users SET role = ?, updated_at = ? WHERE id = ?')
+      .run(newRole, Date.now(), targetUid);
+
+    if (result.changes === 0) {
+      res.status(404).json({ error: 'Member not found.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  app.put('/api/admin/settings', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    const rawDomains = Array.isArray(req.body?.allowedDomains)
+      ? (req.body.allowedDomains as unknown[])
+      : [];
+    const cleanedDomains = Array.from(
+      new Set(
+        rawDomains
+          .map(normalizeDomainEntry)
+          .filter((d): d is string => d !== null)
+      )
+    ).slice(0, FIELD_LIMITS.maxDomainsCount);
+
+    if (cleanedDomains.length === 0) {
+      res.status(400).json({ error: 'At least one valid domain is required.' });
+      return;
+    }
+
+    const rawMaxTitle = Number(req.body?.maxLinksPerTitle);
+    const rawMaxUser = Number(req.body?.maxLinksPerUser);
+    if (!Number.isFinite(rawMaxTitle) || !Number.isFinite(rawMaxUser)) {
+      res.status(400).json({ error: 'Invalid link cap values.' });
+      return;
+    }
+
+    const maxLinksPerTitle = Math.min(
+      FIELD_LIMITS.maxTitleCap,
+      Math.max(1, Math.round(rawMaxTitle))
+    );
+    const maxLinksPerUser = Math.min(
+      FIELD_LIMITS.maxUserCap,
+      Math.max(1, Math.round(rawMaxUser))
+    );
+
+    db.prepare(
+      `UPDATE link_settings
+       SET allowed_domains = ?, max_links_per_title = ?, max_links_per_user = ?, updated_by = ?, updated_at = ?
+       WHERE id = 'global'`
+    ).run(
+      JSON.stringify(cleanedDomains),
+      maxLinksPerTitle,
+      maxLinksPerUser,
+      admin.uid,
+      Date.now()
+    );
+
+    res.json({
+      settings: getGlobalSettings(),
+    });
+  });
+
+  app.put('/api/admin/ad', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    const rawSlotId =
+      typeof req.body?.slotId === 'string' && req.body.slotId.trim()
+        ? req.body.slotId.trim()
+        : 'hero_top_right';
+    if (!VALID_AD_SLOT_IDS.has(rawSlotId as AdSlotId)) {
+      res.status(400).json({ error: 'Invalid ad slot identifier.' });
+      return;
+    }
+    const slotId = rawSlotId as AdSlotId;
+
+    const imageCheck = validateOptionalPosterUrl(req.body?.imageUrl);
+    if (!imageCheck.valid) {
+      res.status(400).json({ error: `Banner Image URL: ${imageCheck.error}` });
+      return;
+    }
+
+    const rawTargetUrl =
+      typeof req.body?.targetUrl === 'string' ? req.body.targetUrl.trim() : '';
+    let safeTargetUrl = '';
+    if (rawTargetUrl) {
+      const targetCheck = validateSafeHttpUrl(rawTargetUrl);
+      if (!targetCheck.valid) {
+        res
+          .status(400)
+          .json({ error: `Destination URL: ${targetCheck.error}` });
+        return;
+      }
+      safeTargetUrl = targetCheck.normalized;
+    }
+
+    const title = sanitizeText(req.body?.title, 120);
+    const subtitle = sanitizeText(req.body?.subtitle, 240);
+    const ctaLabel = sanitizeText(req.body?.ctaLabel, 40);
+
+    db.prepare(
+      `UPDATE ad_slots
+       SET image_url = ?, target_url = ?, title = ?, subtitle = ?, cta_label = ?, updated_by = ?, updated_at = ?
+       WHERE id = ?`
+    ).run(
+      imageCheck.normalized,
+      safeTargetUrl,
+      title,
+      subtitle,
+      ctaLabel,
+      admin.uid,
+      Date.now(),
+      slotId
+    );
+
+    res.json({
+      slotId,
+      ad: getAdSlot(slotId),
+    });
+  });
+
+  // Live Movie & TV API Routes
+  app.get('/api/catalog', async (req, res) => {
+    try {
+      const refresh = req.query.refresh === '1';
+      if (
+        !refresh &&
+        catalogCache &&
+        Date.now() - catalogCache.fetchedAt < CATALOG_CACHE_TTL_MS
+      ) {
+        res.json({
+          items: catalogCache.items,
+          sources: catalogCache.sources,
+          cached: true,
+        });
+        return;
+      }
+
+      const fresh = await buildInitialCatalog();
+      catalogCache = fresh;
+      res.json({
+        items: fresh.items,
+        sources: fresh.sources,
+        cached: false,
+      });
+    } catch (err) {
+      console.error('Catalog API error:', err);
+      res.status(502).json({
+        error: 'Unable to fetch catalog from upstream movie and TV APIs. Please try again.',
+      });
+    }
+  });
+
+  app.get('/api/search', async (req, res) => {
+    try {
+      const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+      const rawType = typeof req.query.type === 'string' ? req.query.type : 'all';
+      const mediaTypeFilter: 'all' | 'movie' | 'tv' =
+        rawType === 'movie' || rawType === 'tv' ? rawType : 'all';
+
+      if (!rawQuery || rawQuery.length > 100) {
+        res.status(400).json({ error: 'Search query must be between 1 and 100 characters.' });
+        return;
+      }
+
+      const cacheKey = `${mediaTypeFilter}:${rawQuery.toLowerCase()}`;
+      const existingCache = searchCache.get(cacheKey);
+      if (existingCache && Date.now() - existingCache.fetchedAt < CATALOG_CACHE_TTL_MS) {
+        res.json({
+          items: existingCache.items,
+          sources: existingCache.sources,
+          cached: true,
+        });
+        return;
+      }
+
+      const tasks: Array<Promise<CatalogItem[]>> = [];
+      const sources: string[] = [];
+
+      if (mediaTypeFilter === 'all' || mediaTypeFilter === 'movie') {
+        tasks.push(fetchItunesMovieSearch(rawQuery, 20));
+        sources.push('iTunes Movies Search');
+      }
+      if (mediaTypeFilter === 'all' || mediaTypeFilter === 'tv') {
+        tasks.push(fetchTvMazeSearch(rawQuery));
+        sources.push('TVMaze Search');
+      }
+
+      const settled = await Promise.allSettled(tasks);
+      const seen = new Set<string>();
+      const combined: CatalogItem[] = [];
+
+      for (const result of settled) {
+        if (result.status === 'fulfilled') {
+          for (const item of result.value) {
+            if (!seen.has(item.mediaKey)) {
+              seen.add(item.mediaKey);
+              combined.push(item);
+            }
+          }
+        }
+      }
+
+      const entry: CacheEntry = {
+        items: combined,
+        fetchedAt: Date.now(),
+        sources,
+      };
+      if (searchCache.size > 100) {
+        const firstKey = searchCache.keys().next().value;
+        if (firstKey) searchCache.delete(firstKey);
+      }
+      searchCache.set(cacheKey, entry);
+
+      res.json({
+        items: combined,
+        sources,
+        cached: false,
+      });
+    } catch (err) {
+      console.error('Search API error:', err);
+      res.status(502).json({
+        error: 'Unable to search upstream movie and TV APIs.',
+      });
+    }
+  });
+
+  app.get('/api/tmdb/search', async (req, res) => {
+    try {
+      const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+      const rawType = typeof req.query.type === 'string' ? req.query.type : 'all';
+      const mediaTypeFilter: 'all' | 'movie' | 'tv' =
+        rawType === 'movie' || rawType === 'tv' ? rawType : 'all';
+
+      if (!rawQuery || rawQuery.length > 100) {
+        res.status(400).json({ error: 'Search query must be between 1 and 100 characters.' });
+        return;
+      }
+
+      const tmdbReady = isTmdbConfigured();
+      if (tmdbReady) {
+        const cacheKey = `tmdb:${mediaTypeFilter}:${rawQuery.toLowerCase()}`;
+        const existingCache = searchCache.get(cacheKey);
+        if (
+          existingCache &&
+          Date.now() - existingCache.fetchedAt < CATALOG_CACHE_TTL_MS
+        ) {
+          res.json({
+            items: existingCache.items,
+            source: 'tmdb',
+            tmdbConfigured: true,
+            cached: true,
+          });
+          return;
+        }
+
+        const items = await fetchTmdbSearch(rawQuery, mediaTypeFilter);
+        if (searchCache.size > 100) {
+          const firstKey = searchCache.keys().next().value;
+          if (firstKey) searchCache.delete(firstKey);
+        }
+        searchCache.set(cacheKey, {
+          items,
+          fetchedAt: Date.now(),
+          sources: ['TMDB'],
+        });
+
+        res.json({
+          items,
+          source: 'tmdb',
+          tmdbConfigured: true,
+          cached: false,
+        });
+        return;
+      }
+
+      // Built-in live movie & TV fallback when TMDB_API_KEY is not configured yet
+      const tasks: Array<Promise<CatalogItem[]>> = [];
+      if (mediaTypeFilter === 'all' || mediaTypeFilter === 'movie') {
+        tasks.push(fetchItunesMovieSearch(rawQuery, 15));
+      }
+      if (mediaTypeFilter === 'all' || mediaTypeFilter === 'tv') {
+        tasks.push(fetchTvMazeSearch(rawQuery));
+      }
+
+      const settled = await Promise.allSettled(tasks);
+      const seen = new Set<string>();
+      const combined: CatalogItem[] = [];
+      for (const result of settled) {
+        if (result.status === 'fulfilled') {
+          for (const item of result.value) {
+            if (!seen.has(item.mediaKey)) {
+              seen.add(item.mediaKey);
+              combined.push(item);
+            }
+          }
+        }
+      }
+
+      res.json({
+        items: combined.slice(0, 20),
+        source: 'fallback',
+        tmdbConfigured: false,
+        cached: false,
+      });
+    } catch (err) {
+      console.error('TMDB search error:', err);
+      res.status(502).json({
+        error: 'Unable to search title database right now.',
+      });
+    }
+  });
+
+  app.get('/api/tmdb/details/:mediaType/:id', async (req, res) => {
+    try {
+      const mediaType = req.params.mediaType === 'tv' ? 'tv' : req.params.mediaType === 'movie' ? 'movie' : null;
+      const numericId = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+      if (!mediaType || !/^\d{1,10}$/.test(numericId)) {
+        res.status(400).json({ error: 'Valid media type and numeric TMDB ID are required.' });
+        return;
+      }
+
+      if (!isTmdbConfigured()) {
+        res.status(503).json({ error: 'TMDB API key is not configured.' });
+        return;
+      }
+
+      const item = await fetchTmdbDetails(mediaType, numericId);
+      res.json({ item });
+    } catch (err) {
+      console.error('TMDB details error:', err);
+      res.status(502).json({ error: 'Unable to fetch full title metadata from TMDB.' });
+    }
+  });
+
+  app.get('/api/tv/:externalId/episodes', async (req, res) => {
+    try {
+      const externalId =
+        typeof req.params.externalId === 'string'
+          ? req.params.externalId.trim()
+          : '';
+      const tmdbMatch = externalId.match(/^tmdb_(?:tv_)?(\d{1,10})$/);
+      const isNumericTvMaze = /^\d{1,10}$/.test(externalId);
+
+      if (!tmdbMatch && !isNumericTvMaze) {
+        res.status(400).json({ error: 'Valid TV show ID is required.' });
+        return;
+      }
+
+      const refresh = req.query.refresh === '1';
+      const cached = tvEpisodesCache.get(externalId);
+      if (!refresh && cached && Date.now() - cached.fetchedAt < CATALOG_CACHE_TTL_MS) {
+        res.json({ seasons: cached.seasons, cached: true });
+        return;
+      }
+
+      const seasons = tmdbMatch
+        ? isTmdbConfigured()
+          ? await fetchTmdbTvEpisodes(tmdbMatch[1])
+          : []
+        : await fetchTvMazeEpisodes(externalId);
+
+      if (tvEpisodesCache.size > 150) {
+        const oldestKey = tvEpisodesCache.keys().next().value;
+        if (oldestKey) tvEpisodesCache.delete(oldestKey);
+      }
+      tvEpisodesCache.set(externalId, { seasons, fetchedAt: Date.now() });
+
+      res.json({ seasons, cached: false });
+    } catch (err) {
+      console.error('TV episodes API error:', err);
+      res.status(502).json({ error: 'Unable to fetch seasons and episodes.' });
+    }
+  });
+
+  app.get('/api/tv/countdown', async (req, res) => {
+    try {
+      const refresh = req.query.refresh === '1';
+      const rawSource = typeof req.query.source === 'string' ? req.query.source : 'all';
+      const source: 'all' | 'tv' | 'web' =
+        rawSource === 'tv' || rawSource === 'web' ? rawSource : 'all';
+      const rawFilter = typeof req.query.filter === 'string' ? req.query.filter : 'all';
+      const filter: 'all' | 'popular' =
+        rawFilter === 'popular' ? 'popular' : 'all';
+
+      let baseItems: TvCountdownItem[];
+      let fetchedAt: number;
+      let cached = false;
+
+      if (
+        !refresh &&
+        countdownCache &&
+        Date.now() - countdownCache.fetchedAt < COUNTDOWN_CACHE_TTL_MS
+      ) {
+        baseItems = countdownCache.items;
+        fetchedAt = countdownCache.fetchedAt;
+        cached = true;
+      } else {
+        baseItems = await fetchTvMazeCountdown();
+        fetchedAt = Date.now();
+        countdownCache = { items: baseItems, fetchedAt };
+      }
+
+      const nowCutoff = Date.now() - 30 * 60 * 1000;
+      let filtered = baseItems.filter((item) => {
+        const ms = Date.parse(item.airstamp);
+        return Number.isFinite(ms) && ms >= nowCutoff;
+      });
+
+      if (source !== 'all') {
+        filtered = filtered.filter((item) => item.sourceType === source);
+      }
+
+      if (filter === 'popular') {
+        filtered = filtered.filter(
+          (item) => item.weight >= 70 || (item.show.rating ?? 0) >= 7.0
+        );
+      }
+
+      res.json({
+        items: filtered,
+        totalCount: filtered.length,
+        fetchedAt,
+        cached,
+      });
+    } catch (err) {
+      console.error('TV countdown API error:', err);
+      res.status(502).json({
+        error: 'Unable to fetch upcoming TV schedule from TVMaze right now.',
+      });
+    }
+  });
+
+  // Ensure unknown /api/* paths always return JSON 404 rather than SPA HTML
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  if (process.env.NODE_ENV !== 'production') {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(
+      `CineArchive server listening on http://0.0.0.0:${PORT} (SQLite DB: ${getDbPath()})`
+    );
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

@@ -1,0 +1,1152 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  ExternalLink,
+  Flag,
+  Plus,
+  RotateCcw,
+  ShieldCheck,
+  Trash2,
+  X,
+  XCircle,
+} from 'lucide-react';
+import { DomainFavicon } from './DomainFavicon';
+import type {
+  AdSlotId,
+  HeroAdRecord,
+  LinkReportRecord,
+  LinkSettingsRecord,
+  MediaLinkRecord,
+  MemberProfileRecord,
+  MemberRole,
+  ReportReason,
+  VerificationStatus,
+} from '../types/media';
+import {
+  FIELD_LIMITS,
+  isRenderableHref,
+  LINK_CATEGORY_LABELS,
+  normalizeDomainEntry,
+  REPORT_REASON_LABELS,
+} from '../lib/validation';
+import { formatSeasonEpisodeTag, MEMBER_ROLE_LABELS } from '../lib/communityStore';
+
+interface ModerationConsoleModalProps {
+  isOpen: boolean;
+  initialTab?: 'queue' | 'reports' | 'members' | 'policy' | 'ad';
+  initialAdSlot?: AdSlotId;
+  currentUserId: string;
+  currentRole: MemberRole;
+  links: MediaLinkRecord[];
+  reports: LinkReportRecord[];
+  members: MemberProfileRecord[];
+  linkSettings: LinkSettingsRecord;
+  heroAd: HeroAdRecord;
+  modalAd: HeroAdRecord;
+  onClose: () => void;
+  onModerateLink: (
+    linkId: string,
+    status: VerificationStatus,
+    note?: string
+  ) => Promise<void>;
+  onDeleteLink: (link: MediaLinkRecord) => Promise<void>;
+  onDismissReports: (linkId: string) => Promise<void>;
+  onUpdateMemberRole: (uid: string, role: MemberRole) => Promise<void>;
+  onSaveLinkSettings: (settings: {
+    allowedDomains: string[];
+    maxLinksPerTitle: number;
+    maxLinksPerUser: number;
+  }) => Promise<void>;
+  onSaveAdSlot: (
+    slotId: AdSlotId,
+    ad: {
+      imageUrl: string;
+      targetUrl: string;
+      title: string;
+      subtitle: string;
+      ctaLabel: string;
+    }
+  ) => Promise<void>;
+}
+
+export function ModerationConsoleModal({
+  isOpen,
+  initialTab = 'queue',
+  initialAdSlot = 'hero_top_right',
+  currentUserId,
+  currentRole,
+  links,
+  reports,
+  members,
+  linkSettings,
+  heroAd,
+  modalAd,
+  onClose,
+  onModerateLink,
+  onDeleteLink,
+  onDismissReports,
+  onUpdateMemberRole,
+  onSaveLinkSettings,
+  onSaveAdSlot,
+}: ModerationConsoleModalProps) {
+  const [activeTab, setActiveTab] = useState<
+    'queue' | 'reports' | 'members' | 'policy' | 'ad'
+  >(initialTab);
+  const [statusFilter, setStatusFilter] = useState<VerificationStatus | 'all'>(
+    'pending'
+  );
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Policy form state
+  const [draftDomains, setDraftDomains] = useState<string[]>(
+    linkSettings.allowedDomains
+  );
+  const [newDomainInput, setNewDomainInput] = useState('');
+  const [draftMaxTitle, setDraftMaxTitle] = useState(
+    String(linkSettings.maxLinksPerTitle)
+  );
+  const [draftMaxUser, setDraftMaxUser] = useState(
+    String(linkSettings.maxLinksPerUser)
+  );
+  const [savingPolicy, setSavingPolicy] = useState(false);
+
+  // Ad Slot form state
+  const [selectedAdSlot, setSelectedAdSlot] = useState<AdSlotId>(initialAdSlot);
+  const [draftAdImageUrl, setDraftAdImageUrl] = useState(heroAd.imageUrl);
+  const [draftAdTargetUrl, setDraftAdTargetUrl] = useState(heroAd.targetUrl);
+  const [draftAdTitle, setDraftAdTitle] = useState(heroAd.title);
+  const [draftAdSubtitle, setDraftAdSubtitle] = useState(heroAd.subtitle);
+  const [draftAdCtaLabel, setDraftAdCtaLabel] = useState(heroAd.ctaLabel);
+  const [savingAd, setSavingAd] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+      setSelectedAdSlot(initialAdSlot);
+      setError(null);
+    }
+  }, [isOpen, initialTab, initialAdSlot]);
+
+  useEffect(() => {
+    setDraftDomains(linkSettings.allowedDomains);
+    setDraftMaxTitle(String(linkSettings.maxLinksPerTitle));
+    setDraftMaxUser(String(linkSettings.maxLinksPerUser));
+  }, [linkSettings, isOpen]);
+
+  useEffect(() => {
+    const activeAd = selectedAdSlot === 'modal_320x100' ? modalAd : heroAd;
+    setDraftAdImageUrl(activeAd.imageUrl);
+    setDraftAdTargetUrl(activeAd.targetUrl);
+    setDraftAdTitle(activeAd.title);
+    setDraftAdSubtitle(activeAd.subtitle);
+    setDraftAdCtaLabel(activeAd.ctaLabel);
+  }, [selectedAdSlot, heroAd, modalAd, isOpen]);
+
+  const reportedLinkGroups = useMemo(() => {
+    const linksById = new Map(links.map((l) => [l.id, l]));
+    const grouped = new Map<
+      string,
+      { link: MediaLinkRecord | null; linkId: string; reports: LinkReportRecord[] }
+    >();
+    for (const r of reports) {
+      const existing = grouped.get(r.linkId);
+      if (existing) {
+        existing.reports.push(r);
+      } else {
+        grouped.set(r.linkId, {
+          link: linksById.get(r.linkId) ?? null,
+          linkId: r.linkId,
+          reports: [r],
+        });
+      }
+    }
+    return Array.from(grouped.values());
+  }, [links, reports]);
+
+  if (!isOpen) return null;
+
+  const isAdmin = currentRole === 'admin';
+  const isModerator = currentRole === 'moderator' || isAdmin;
+  const filteredLinks = links.filter((l) =>
+    statusFilter === 'all' ? true : l.verificationStatus === statusFilter
+  );
+
+  const pendingCount = links.filter(
+    (l) => l.verificationStatus === 'pending'
+  ).length;
+  const verifiedCount = links.filter(
+    (l) => l.verificationStatus === 'verified'
+  ).length;
+  const rejectedCount = links.filter(
+    (l) => l.verificationStatus === 'rejected'
+  ).length;
+
+  async function handleAction(fn: () => Promise<void>, id: string) {
+    setError(null);
+    setBusyId(id);
+    try {
+      await fn();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to complete moderation action.'
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function handleAddDomain() {
+    setError(null);
+    const normalized = normalizeDomainEntry(newDomainInput);
+    if (!normalized) {
+      setError('Enter a valid hostname such as bfi.org.uk or tmdb.org.');
+      return;
+    }
+    if (draftDomains.includes(normalized)) {
+      setError(`${normalized} is already in the approved list.`);
+      return;
+    }
+    if (draftDomains.length >= FIELD_LIMITS.maxDomainsCount) {
+      setError(`Maximum of ${FIELD_LIMITS.maxDomainsCount} domains allowed.`);
+      return;
+    }
+    setDraftDomains((prev) => [...prev, normalized]);
+    setNewDomainInput('');
+  }
+
+  function handleRemoveDomain(domain: string) {
+    if (draftDomains.length <= 1) {
+      setError('At least one approved domain must remain.');
+      return;
+    }
+    setDraftDomains((prev) => prev.filter((d) => d !== domain));
+  }
+
+  function handleMoveDomain(index: number, direction: -1 | 1) {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= draftDomains.length) return;
+    setDraftDomains((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(targetIndex, 0, moved);
+      return next;
+    });
+  }
+
+  async function handlePolicySubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSavingPolicy(true);
+    try {
+      await onSaveLinkSettings({
+        allowedDomains: draftDomains,
+        maxLinksPerTitle: Number(draftMaxTitle),
+        maxLinksPerUser: Number(draftMaxUser),
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to save link policy.'
+      );
+    } finally {
+      setSavingPolicy(false);
+    }
+  }
+
+  async function handleAdSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSavingAd(true);
+    try {
+      await onSaveAdSlot(selectedAdSlot, {
+        imageUrl: draftAdImageUrl.trim(),
+        targetUrl: draftAdTargetUrl.trim(),
+        title: draftAdTitle.trim(),
+        subtitle: draftAdSubtitle.trim(),
+        ctaLabel: draftAdCtaLabel.trim(),
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to save ad slot.'
+      );
+    } finally {
+      setSavingAd(false);
+    }
+  }
+
+  async function handleClearAd() {
+    setError(null);
+    setSavingAd(true);
+    try {
+      await onSaveAdSlot(selectedAdSlot, {
+        imageUrl: '',
+        targetUrl: '',
+        title: '',
+        subtitle: '',
+        ctaLabel: '',
+      });
+      setDraftAdImageUrl('');
+      setDraftAdTargetUrl('');
+      setDraftAdTitle('');
+      setDraftAdSubtitle('');
+      setDraftAdCtaLabel('');
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to clear ad slot.'
+      );
+    } finally {
+      setSavingAd(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="moderation-modal-title"
+      onClick={onClose}
+    >
+      <div
+        className="bg-zinc-900 border border-zinc-800 text-zinc-100 w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="sticky top-0 z-10 bg-zinc-900 border-b border-zinc-800 px-6 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <ShieldCheck className="w-5 h-5 text-blue-400 shrink-0" aria-hidden="true" />
+            <div>
+              <h2
+                id="moderation-modal-title"
+                className="font-serif text-xl font-semibold text-zinc-50"
+              >
+                {isAdmin ? 'Admin & Moderation Console' : 'Moderator Verification Queue'}
+              </h2>
+              <p className="text-xs text-zinc-400">
+                Your tier: {MEMBER_ROLE_LABELS[currentRole]}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close moderation console"
+            className="w-10 h-10 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-6 space-y-6">
+          {/* Role Capabilities Overview */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 border border-zinc-800 bg-zinc-950 p-4 text-xs">
+            <div>
+              <p className="font-semibold text-zinc-100 mb-1">Submitter</p>
+              <p className="text-zinc-400 leading-relaxed">
+                Submits links from approved domains up to per-domain and personal caps (queued as pending).
+              </p>
+            </div>
+            <div>
+              <p className="font-semibold text-zinc-100 mb-1">Approved Submitter</p>
+              <p className="text-zinc-400 leading-relaxed">
+                Trusted contributor whose submitted links are automatically accepted and marked verified.
+              </p>
+            </div>
+            <div>
+              <p className="font-semibold text-zinc-100 mb-1">Moderator</p>
+              <p className="text-zinc-400 leading-relaxed">
+                Submits verified links and verifies or rejects submitted links in the review queue.
+              </p>
+            </div>
+            <div>
+              <p className="font-semibold text-zinc-100 mb-1">Admin</p>
+              <p className="text-zinc-400 leading-relaxed">
+                Full rights: verify/delete links, manage member tiers, and configure allowed domains &amp; caps.
+              </p>
+            </div>
+          </div>
+
+          {/* Section Switcher */}
+          {isModerator && (
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-zinc-950 border border-zinc-800 w-fit">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('queue');
+                  setError(null);
+                }}
+                className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  activeTab === 'queue'
+                    ? 'bg-zinc-800 text-zinc-50'
+                    : 'text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                Verification Queue ({pendingCount} pending)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('reports');
+                  setError(null);
+                }}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  activeTab === 'reports'
+                    ? 'bg-zinc-800 text-zinc-50'
+                    : reportedLinkGroups.length > 0
+                      ? 'text-amber-300 hover:text-amber-200'
+                      : 'text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                <Flag className="w-3.5 h-3.5" aria-hidden="true" />
+                Reports ({reportedLinkGroups.length})
+              </button>
+              {isAdmin && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('members');
+                      setError(null);
+                    }}
+                    className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      activeTab === 'members'
+                        ? 'bg-zinc-800 text-zinc-50'
+                        : 'text-zinc-400 hover:text-zinc-100'
+                    }`}
+                  >
+                    Member Tiers ({members.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('policy');
+                      setError(null);
+                    }}
+                    className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      activeTab === 'policy'
+                        ? 'bg-zinc-800 text-zinc-50'
+                        : 'text-zinc-400 hover:text-zinc-100'
+                    }`}
+                  >
+                    Link Policy ({linkSettings.allowedDomains.length} domains)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('ad');
+                      setError(null);
+                    }}
+                    className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      activeTab === 'ad'
+                        ? 'bg-zinc-800 text-zinc-50'
+                        : 'text-zinc-400 hover:text-zinc-100'
+                    }`}
+                  >
+                    Ad Slot
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {error && (
+            <div
+              role="alert"
+              className="p-3 text-xs text-red-300 bg-red-950/60 border border-red-800/80"
+            >
+              {error}
+            </div>
+          )}
+
+          {/* Tab 1: Link Verification Queue */}
+          {(activeTab === 'queue' ||
+            (!isAdmin && activeTab !== 'reports')) && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-1 p-1 bg-zinc-950 border border-zinc-800">
+                  {(
+                    [
+                      { id: 'pending', label: `Pending (${pendingCount})` },
+                      { id: 'verified', label: `Verified (${verifiedCount})` },
+                      { id: 'rejected', label: `Rejected (${rejectedCount})` },
+                      { id: 'all', label: `All (${links.length})` },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setStatusFilter(f.id)}
+                      className={`px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                        statusFilter === f.id
+                          ? 'bg-zinc-800 text-zinc-50'
+                          : 'text-zinc-400 hover:text-zinc-100'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredLinks.length === 0 ? (
+                <div className="border border-zinc-800 bg-zinc-950 p-10 text-center text-sm text-zinc-400">
+                  No links in this verification view.
+                </div>
+              ) : (
+                <div className="divide-y divide-zinc-800 border-t border-b border-zinc-800">
+                  {filteredLinks.map((lnk) => {
+                    const href = isRenderableHref(lnk.url);
+                    const isBusy = busyId === lnk.id;
+
+                    return (
+                      <div
+                        key={lnk.id}
+                        className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 mb-1">
+                            <span className="font-semibold text-zinc-100">
+                              {lnk.mediaTitle}
+                            </span>
+                            {(() => {
+                              const seTag = formatSeasonEpisodeTag(lnk);
+                              if (!seTag) return null;
+                              return (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="font-mono text-zinc-300">
+                                    {seTag}
+                                  </span>
+                                </>
+                              );
+                            })()}
+                            <span aria-hidden="true">·</span>
+                            <span>{LINK_CATEGORY_LABELS[lnk.linkType]}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>Submitted by @{lnk.authorName}</span>
+                            <span aria-hidden="true">·</span>
+                            <span
+                              className={
+                                lnk.verificationStatus === 'verified'
+                                  ? 'text-emerald-400 font-medium'
+                                  : lnk.verificationStatus === 'rejected'
+                                    ? 'text-red-400 font-medium'
+                                    : 'text-amber-400 font-medium'
+                              }
+                            >
+                              {lnk.verificationStatus === 'verified'
+                                ? `Verified${lnk.verifiedByName ? ` by @${lnk.verifiedByName}` : ''}`
+                                : lnk.verificationStatus === 'rejected'
+                                  ? 'Rejected'
+                                  : 'Pending verification'}
+                            </span>
+                          </div>
+
+                          {href ? (
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-100 hover:text-blue-400"
+                            >
+                              <span>{lnk.label}</span>
+                              <span className="text-xs font-mono text-zinc-400">
+                                ({lnk.domain})
+                              </span>
+                              <ExternalLink className="w-3.5 h-3.5 text-zinc-500" />
+                            </a>
+                          ) : (
+                            <span className="text-sm font-medium text-zinc-100">
+                              {lnk.label}
+                            </span>
+                          )}
+
+                          {lnk.notes && (
+                            <p className="text-xs text-zinc-400 mt-1">{lnk.notes}</p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {lnk.verificationStatus !== 'verified' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                handleAction(
+                                  () => onModerateLink(lnk.id, 'verified'),
+                                  lnk.id
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-emerald-700 text-white hover:bg-emerald-600 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              Verify
+                            </button>
+                          )}
+
+                          {lnk.verificationStatus !== 'rejected' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                handleAction(
+                                  () =>
+                                    onModerateLink(
+                                      lnk.id,
+                                      'rejected',
+                                      'Link failed verification check'
+                                    ),
+                                  lnk.id
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-zinc-700 text-zinc-300 hover:border-red-500 hover:text-red-300 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                              Reject
+                            </button>
+                          )}
+
+                          {lnk.verificationStatus !== 'pending' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                handleAction(
+                                  () => onModerateLink(lnk.id, 'pending'),
+                                  lnk.id
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-zinc-700 text-zinc-300 hover:border-zinc-400 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                              Reset
+                            </button>
+                          )}
+
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                handleAction(() => onDeleteLink(lnk), lnk.id)
+                              }
+                              aria-label="Delete link permanently"
+                              className="w-9 h-9 flex items-center justify-center border border-red-800/80 text-red-400 hover:bg-red-950/60 disabled:opacity-50 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Tab 2: Reported Links (Moderator & Admin) */}
+          {isModerator && activeTab === 'reports' && (
+            <div className="space-y-4">
+              <p className="text-xs text-zinc-400">
+                Community-flagged links awaiting review. Moderators and Admins can inspect reported URLs, dismiss resolved reports, or permanently delete offending links.
+              </p>
+
+              {reportedLinkGroups.length === 0 ? (
+                <div className="border border-zinc-800 bg-zinc-950 p-10 text-center text-sm text-zinc-400">
+                  No reported links right now.
+                </div>
+              ) : (
+                <div className="divide-y divide-zinc-800 border-t border-b border-zinc-800">
+                  {reportedLinkGroups.map((group) => {
+                    const lnk = group.link;
+                    const href = lnk ? isRenderableHref(lnk.url) : null;
+                    const isBusy = busyId === group.linkId;
+
+                    return (
+                      <div key={group.linkId} className="py-5 space-y-3">
+                        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                          <div className="min-w-0 flex-1">
+                            {lnk ? (
+                              <>
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 mb-1">
+                                  <span className="px-2 py-0.5 font-mono text-[11px] bg-amber-950/70 border border-amber-800/80 text-amber-300">
+                                    {group.reports.length}{' '}
+                                    {group.reports.length === 1 ? 'report' : 'reports'}
+                                  </span>
+                                  <span className="font-semibold text-zinc-100">
+                                    {lnk.mediaTitle}
+                                  </span>
+                                  {(() => {
+                                    const seTag = formatSeasonEpisodeTag(lnk);
+                                    if (!seTag) return null;
+                                    return (
+                                      <>
+                                        <span aria-hidden="true">·</span>
+                                        <span className="font-mono text-zinc-300">
+                                          {seTag}
+                                        </span>
+                                      </>
+                                    );
+                                  })()}
+                                  <span aria-hidden="true">·</span>
+                                  <span>{LINK_CATEGORY_LABELS[lnk.linkType]}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>Submitted by @{lnk.authorName}</span>
+                                </div>
+
+                                {href ? (
+                                  <a
+                                    href={href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-100 hover:text-blue-400"
+                                  >
+                                    <span>{lnk.label}</span>
+                                    <span className="text-xs font-mono text-zinc-400">
+                                      ({lnk.domain})
+                                    </span>
+                                    <ExternalLink className="w-3.5 h-3.5 text-zinc-500" />
+                                  </a>
+                                ) : (
+                                  <span className="text-sm font-medium text-zinc-100">
+                                    {lnk.label}
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <p className="text-xs font-mono text-zinc-400">
+                                Reported link ID: {group.linkId} (link no longer in catalog)
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                handleAction(
+                                  () => onDismissReports(group.linkId),
+                                  group.linkId
+                                )
+                              }
+                              className="px-3 py-2 text-xs font-medium border border-zinc-700 text-zinc-300 hover:border-zinc-400 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              Dismiss Reports
+                            </button>
+
+                            {lnk && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  handleAction(
+                                    () => onDeleteLink(lnk),
+                                    group.linkId
+                                  )
+                                }
+                                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-red-700 text-white hover:bg-red-600 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                Delete Link
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="bg-zinc-950 border border-zinc-800 divide-y divide-zinc-800/80">
+                          {group.reports.map((rpt) => (
+                            <div
+                              key={rpt.id}
+                              className="px-3.5 py-2.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                            >
+                              <div className="space-y-0.5 min-w-0">
+                                <p className="text-zinc-200 font-medium">
+                                  {REPORT_REASON_LABELS[rpt.reason as ReportReason] ??
+                                    rpt.reason}
+                                  <span className="text-zinc-500 font-normal ml-2">
+                                    reported by{' '}
+                                    {rpt.reporterId
+                                      ? `@${rpt.reporterName}`
+                                      : rpt.reporterName || 'Guest'}
+                                  </span>
+                                </p>
+                                {rpt.details && (
+                                  <p className="text-zinc-400 break-words">
+                                    &ldquo;{rpt.details}&rdquo;
+                                  </p>
+                                )}
+                              </div>
+                              <span className="font-mono text-[11px] text-zinc-500 shrink-0">
+                                {rpt.createdAt
+                                  ? new Date(rpt.createdAt).toLocaleDateString()
+                                  : ''}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Tab 3: Member Tiers (Admin Only) */}
+          {isAdmin && activeTab === 'members' && (
+            <div className="space-y-4">
+              <p className="text-xs text-zinc-400">
+                Assign tiers to registered handles. Submitters queue links as pending; Approved Submitters have links automatically accepted; Moderators can verify or reject links; Admins have full rights.
+              </p>
+
+              {members.length === 0 ? (
+                <div className="border border-zinc-800 bg-zinc-950 p-8 text-center text-sm text-zinc-400">
+                  No registered members found yet. Members appear here as soon as they create a handle.
+                </div>
+              ) : (
+                <div className="divide-y divide-zinc-800 border-t border-b border-zinc-800">
+                  {members.map((member) => {
+                    const isSelf = member.uid === currentUserId;
+                    const isBusy = busyId === member.uid;
+                    return (
+                      <div
+                        key={member.uid}
+                        className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-zinc-100 truncate">
+                            @{member.handle}
+                            {isSelf ? ' (You)' : ''}
+                          </p>
+                          <p className="text-xs font-mono text-zinc-500 truncate">
+                            ID: {member.uid}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-3 shrink-0">
+                          <label
+                            htmlFor={`role-${member.uid}`}
+                            className="sr-only"
+                          >
+                            Role for {member.displayName}
+                          </label>
+                          <select
+                            id={`role-${member.uid}`}
+                            value={member.role}
+                            disabled={isBusy || isSelf}
+                            onChange={(e) =>
+                              handleAction(
+                                () =>
+                                  onUpdateMemberRole(
+                                    member.uid,
+                                    e.target.value as MemberRole
+                                  ),
+                                member.uid
+                              )
+                            }
+                            className="px-3 py-2 text-xs font-medium bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500 disabled:opacity-60"
+                          >
+                            <option value="submitter">Submitter (Pending review)</option>
+                            <option value="approved_submitter">Approved Submitter (Auto-verified)</option>
+                            <option value="moderator">Moderator (Verify links)</option>
+                            <option value="admin">Admin (Full rights)</option>
+                          </select>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Tab 3: Link Policy (Allowed Domains & Maximum Link Caps) */}
+          {isAdmin && activeTab === 'policy' && (
+            <form onSubmit={handlePolicySubmit} className="space-y-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    Max Links Per Approved Domain (1–{FIELD_LIMITS.maxTitleCap})
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={FIELD_LIMITS.maxTitleCap}
+                    required
+                    value={draftMaxTitle}
+                    onChange={(e) => setDraftMaxTitle(e.target.value)}
+                    className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                  />
+                  <p className="text-xs text-zinc-400 mt-1">
+                    Maximum links allowed from each approved domain per movie or TV episode slot.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    Max Links Per Non-Admin Member (1–{FIELD_LIMITS.maxUserCap})
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={FIELD_LIMITS.maxUserCap}
+                    required
+                    value={draftMaxUser}
+                    onChange={(e) => setDraftMaxUser(e.target.value)}
+                    className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                  />
+                  <p className="text-xs text-zinc-400 mt-1">
+                    Total active links each non-admin member may contribute.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-medium text-zinc-300">
+                    Approved Submission Domains &amp; Host Display Order ({draftDomains.length} / {FIELD_LIMITS.maxDomainsCount})
+                  </label>
+                  <p className="text-xs text-zinc-400 mt-1">
+                    Submitted links are grouped by host in this priority order (#1 appears first). Use the arrows to reorder hosts, then click Save Link Policy.
+                  </p>
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Add domain (e.g., bfi.org.uk or kanopy.com)"
+                    value={newDomainInput}
+                    onChange={(e) => setNewDomainInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddDomain();
+                      }
+                    }}
+                    className="flex-1 px-3 py-2 text-sm font-mono bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddDomain}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-zinc-100 text-zinc-950 hover:bg-white cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    Add Domain
+                  </button>
+                </div>
+
+                <div className="border border-zinc-800 bg-zinc-950 divide-y divide-zinc-800 max-h-64 overflow-y-auto">
+                  {draftDomains.map((dom, idx) => (
+                    <div
+                      key={dom}
+                      className="px-3 py-2 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="font-mono text-[11px] text-zinc-500 w-6 shrink-0 tabular-nums">
+                          #{idx + 1}
+                        </span>
+                        <DomainFavicon domain={dom} size="sm" />
+                        <span className="font-mono text-zinc-200 truncate">{dom}</span>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => handleMoveDomain(idx, -1)}
+                          aria-label={`Move ${dom} up`}
+                          title="Move up"
+                          className="w-7 h-7 flex items-center justify-center border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === draftDomains.length - 1}
+                          onClick={() => handleMoveDomain(idx, 1)}
+                          aria-label={`Move ${dom} down`}
+                          title="Move down"
+                          className="w-7 h-7 flex items-center justify-center border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveDomain(dom)}
+                          aria-label={`Remove ${dom}`}
+                          className="text-zinc-400 hover:text-red-400 cursor-pointer px-2 py-1 ml-1"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-800">
+                <button
+                  type="submit"
+                  disabled={savingPolicy}
+                  className="px-5 py-2.5 text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {savingPolicy ? 'Saving Policy...' : 'Save Link Policy'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Tab 4: Ad Slots (Admin Only) */}
+          {isAdmin && activeTab === 'ad' && (
+            <form onSubmit={handleAdSubmit} className="space-y-5">
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-zinc-950 border border-zinc-800 w-fit">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedAdSlot('hero_top_right');
+                    setError(null);
+                  }}
+                  className={`px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    selectedAdSlot === 'hero_top_right'
+                      ? 'bg-zinc-800 text-zinc-50'
+                      : 'text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  Hero Banner (Top-Right)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedAdSlot('modal_320x100');
+                    setError(null);
+                  }}
+                  className={`px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    selectedAdSlot === 'modal_320x100'
+                      ? 'bg-zinc-800 text-zinc-50'
+                      : 'text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  Title Detail Ad (500×100)
+                </button>
+              </div>
+
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                {selectedAdSlot === 'modal_320x100'
+                  ? 'Configure the 500×100 advertisement space inside each movie/series detail modal. Add a 500×100 banner image URL, optional click-through destination URL, or compact sponsor copy.'
+                  : 'Configure the top-right hero advertisement slot. Add a banner image URL, optional click-through destination URL, or text sponsor copy. Leave all fields blank to display the default open ad space placeholder.'}
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    Banner Image URL (Optional)
+                  </label>
+                  <input
+                    type="url"
+                    placeholder={
+                      selectedAdSlot === 'modal_320x100'
+                        ? 'https://example.com/banner-500x100.jpg'
+                        : 'https://example.com/banner-1200x680.jpg'
+                    }
+                    maxLength={600}
+                    value={draftAdImageUrl}
+                    onChange={(e) => setDraftAdImageUrl(e.target.value)}
+                    className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  />
+                  <p className="text-[11px] text-zinc-500 mt-1">
+                    {selectedAdSlot === 'modal_320x100'
+                      ? 'Recommended 500×100 https:// image.'
+                      : 'Recommended 16:9 or 1200×680 https:// image.'}
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    Click-Through Destination URL (Optional)
+                  </label>
+                  <input
+                    type="url"
+                    placeholder="https://sponsor-site.com"
+                    maxLength={800}
+                    value={draftAdTargetUrl}
+                    onChange={(e) => setDraftAdTargetUrl(e.target.value)}
+                    className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  />
+                  <p className="text-[11px] text-zinc-500 mt-1">
+                    Opens in a new tab with rel=&quot;noopener noreferrer sponsored&quot;.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    Headline / Sponsor Name (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g., Featured Partner or Campaign Title"
+                    maxLength={120}
+                    value={draftAdTitle}
+                    onChange={(e) => setDraftAdTitle(e.target.value)}
+                    className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    Button / CTA Label (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g., Learn More or Visit Sponsor"
+                    maxLength={40}
+                    value={draftAdCtaLabel}
+                    onChange={(e) => setDraftAdCtaLabel(e.target.value)}
+                    className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Sponsor Description / Tagline (Optional)
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Short promotional copy shown on the ad card or banner overlay."
+                  maxLength={240}
+                  value={draftAdSubtitle}
+                  onChange={(e) => setDraftAdSubtitle(e.target.value)}
+                  className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-zinc-800">
+                <button
+                  type="button"
+                  disabled={savingAd}
+                  onClick={handleClearAd}
+                  className="px-4 py-2.5 text-xs font-medium border border-zinc-700 text-zinc-300 hover:border-red-500 hover:text-red-300 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  Clear Ad Slot
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingAd}
+                  className="px-5 py-2.5 text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {savingAd ? 'Saving Ad...' : 'Save Ad Slot'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

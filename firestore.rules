@@ -1,0 +1,473 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidMediaKey(key) {
+      return key is string && key.size() >= 2 && key.size() <= 128 && key.matches('^[a-zA-Z0-9_:-]+$');
+    }
+
+    function isValidVoteId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 256 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Pseudonymous handle + password accounts are authenticated without requiring email verification;
+    // bootstrapped admin email checks ALWAYS require email_verified == true to prevent email spoofing.
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'seqvirtualtours@gmail.com';
+    }
+
+    function hasMemberProfile() {
+      return isSignedIn() && exists(/databases/$(database)/documents/memberProfiles/$(request.auth.uid));
+    }
+
+    function memberProfileRole() {
+      return get(/databases/$(database)/documents/memberProfiles/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isSignedIn() && hasMemberProfile() && memberProfileRole() == 'admin'
+      );
+    }
+
+    function isModerator() {
+      return isAdmin() || (
+        isSignedIn() && hasMemberProfile() && memberProfileRole() == 'moderator'
+      );
+    }
+
+    function hasGlobalLinkSettings() {
+      return exists(/databases/$(database)/documents/linkSettings/global);
+    }
+
+    function globalLinkSettings() {
+      return get(/databases/$(database)/documents/linkSettings/global).data;
+    }
+
+    function maxLinksPerTitle() {
+      return hasGlobalLinkSettings() ? globalLinkSettings().maxLinksPerTitle : 5;
+    }
+
+    function maxLinksPerUser() {
+      return hasGlobalLinkSettings() ? globalLinkSettings().maxLinksPerUser : 15;
+    }
+
+    function isAllowedDomain(domain) {
+      return domain is string
+        && domain.size() >= 3
+        && domain.size() <= 120
+        && domain.matches('^[a-z0-9-]+(\\.[a-z0-9-]+)+$')
+        && (
+          hasGlobalLinkSettings()
+            ? domain in globalLinkSettings().allowedDomains
+            : domain in [
+                'youtube.com', 'youtu.be', 'vimeo.com', 'imdb.com',
+                'criterionchannel.com', 'mubi.com', 'letterboxd.com',
+                'netflix.com', 'hulu.com', 'max.com', 'disneyplus.com',
+                'tv.apple.com', 'primevideo.com', 'rottentomatoes.com',
+                'wikipedia.org', 'tvmaze.com', 'archive.org'
+              ]
+        );
+    }
+
+    function isSafeHttpUrlForDomain(url, domain) {
+      return url is string
+        && url.size() >= 10
+        && url.size() <= 800
+        && url.matches('^https?://[a-zA-Z0-9.-]+(/.*|\\?.*|#.*)?$')
+        && (
+          url.split('/')[2].lower() == domain ||
+          url.split('/')[2].lower() == ('www.' + domain)
+        );
+    }
+
+    function isOptionalSafePosterUrl(url) {
+      return url is string
+        && url.size() <= 600
+        && (url == '' || url.matches('^https?://[a-zA-Z0-9.-]+(/.*|\\?.*|#.*)?$'));
+    }
+
+    function isValidLinkSettings(data) {
+      return data.keys().hasAll(['allowedDomains', 'maxLinksPerTitle', 'maxLinksPerUser', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['allowedDomains', 'maxLinksPerTitle', 'maxLinksPerUser', 'updatedBy', 'updatedAt'])
+        && data.allowedDomains is list
+        && data.allowedDomains.size() >= 1
+        && data.allowedDomains.size() <= 40
+        && data.allowedDomains[0] is string
+        && data.maxLinksPerTitle is int && data.maxLinksPerTitle >= 1 && data.maxLinksPerTitle <= 50
+        && data.maxLinksPerUser is int && data.maxLinksPerUser >= 1 && data.maxLinksPerUser <= 100
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMediaLinkCounter(data, mediaKey) {
+      return data.keys().hasAll(['mediaKey', 'count', 'lastLinkId', 'visibility', 'updatedAt'])
+        && data.keys().hasOnly(['mediaKey', 'count', 'lastLinkId', 'visibility', 'updatedAt'])
+        && isValidMediaKey(data.mediaKey)
+        && data.mediaKey == mediaKey
+        && data.count is int && data.count >= 0 && data.count <= 50
+        && data.lastLinkId is string && data.lastLinkId.size() <= 128
+        && data.visibility == 'public'
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserLinkCounter(data, uid) {
+      return data.keys().hasAll(['uid', 'count', 'lastLinkId', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'count', 'lastLinkId', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == uid
+        && data.count is int && data.count >= 0 && data.count <= 100
+        && data.lastLinkId is string && data.lastLinkId.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMemberProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role in ['submitter', 'moderator', 'admin']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubmittedTitle(data, docId) {
+      return data.keys().hasAll([
+          'id', 'title', 'mediaType', 'releaseYear', 'genre', 'description',
+          'posterUrl', 'creatorOrNetwork', 'sourceApi', 'externalId',
+          'visibility', 'authorId', 'authorName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'mediaType', 'releaseYear', 'genre', 'description',
+          'posterUrl', 'creatorOrNetwork', 'sourceApi', 'externalId',
+          'visibility', 'authorId', 'authorName', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == docId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.mediaType in ['movie', 'tv']
+        && data.releaseYear is int && data.releaseYear >= 1888 && data.releaseYear <= 2035
+        && data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 60
+        && data.description is string && data.description.size() <= 1000
+        && isOptionalSafePosterUrl(data.posterUrl)
+        && data.creatorOrNetwork is string && data.creatorOrNetwork.size() <= 120
+        && data.sourceApi in ['community', 'itunes', 'tvmaze', 'tmdb']
+        && data.externalId is string && data.externalId.size() <= 120
+        && data.visibility == 'public'
+        && data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMediaLink(data, docId) {
+      return data.keys().hasAll([
+          'id', 'mediaKey', 'mediaTitle', 'mediaType', 'mediaPosterUrl',
+          'mediaYear', 'url', 'domain', 'linkType', 'label', 'notes',
+          'verificationStatus', 'verifiedBy', 'verifiedByName', 'moderationNote',
+          'visibility', 'authorId', 'authorName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'mediaKey', 'mediaTitle', 'mediaType', 'mediaPosterUrl',
+          'mediaYear', 'url', 'domain', 'linkType', 'label', 'notes',
+          'verificationStatus', 'verifiedBy', 'verifiedByName', 'moderationNote',
+          'visibility', 'authorId', 'authorName', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == docId
+        && isValidMediaKey(data.mediaKey)
+        && data.mediaTitle is string && data.mediaTitle.size() >= 1 && data.mediaTitle.size() <= 160
+        && data.mediaType in ['movie', 'tv']
+        && isOptionalSafePosterUrl(data.mediaPosterUrl)
+        && data.mediaYear is int && data.mediaYear >= 1888 && data.mediaYear <= 2035
+        && isAllowedDomain(data.domain)
+        && isSafeHttpUrlForDomain(data.url, data.domain)
+        && data.linkType in ['stream', 'trailer', 'official', 'review', 'archive']
+        && data.label is string && data.label.size() >= 2 && data.label.size() <= 80
+        && data.notes is string && data.notes.size() <= 400
+        && data.verificationStatus in ['pending', 'verified', 'rejected']
+        && data.verifiedBy is string && data.verifiedBy.size() <= 128
+        && data.verifiedByName is string && data.verifiedByName.size() <= 100
+        && data.moderationNote is string && data.moderationNote.size() <= 300
+        && data.visibility == 'public'
+        && data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLinkVote(data, voteId) {
+      return data.keys().hasAll(['linkId', 'authorId', 'visibility', 'createdAt'])
+        && data.keys().hasOnly(['linkId', 'authorId', 'visibility', 'createdAt'])
+        && isValidId(data.linkId)
+        && data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128
+        && voteId == (data.linkId + '_' + data.authorId)
+        && data.visibility == 'public'
+        && data.createdAt is timestamp;
+    }
+
+    // Global domain allowlist and max link cap configuration
+    match /linkSettings/{settingsId} {
+      allow get: if settingsId == 'global';
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && settingsId == 'global'
+        && isValidLinkSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Atomic per-title link counter
+    match /mediaLinkCounters/{mediaKey} {
+      allow get: if isValidMediaKey(mediaKey);
+      allow list: if existing().visibility == 'public';
+
+      allow create: if isSignedIn()
+        && isValidMediaKey(mediaKey)
+        && isValidMediaLinkCounter(incoming(), mediaKey)
+        && incoming().updatedAt == request.time
+        && incoming().count == 1
+        && incoming().count <= maxLinksPerTitle()
+        && isValidId(incoming().lastLinkId)
+        && existsAfter(/databases/$(database)/documents/mediaLinks/$(incoming().lastLinkId))
+        && getAfter(/databases/$(database)/documents/mediaLinks/$(incoming().lastLinkId)).data.mediaKey == mediaKey;
+
+      allow update: if isSignedIn()
+        && isValidMediaKey(mediaKey)
+        && isValidMediaLinkCounter(incoming(), mediaKey)
+        && incoming().mediaKey == existing().mediaKey
+        && incoming().visibility == existing().visibility
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().count == existing().count + 1 &&
+            incoming().count <= maxLinksPerTitle() &&
+            isValidId(incoming().lastLinkId) &&
+            existsAfter(/databases/$(database)/documents/mediaLinks/$(incoming().lastLinkId)) &&
+            getAfter(/databases/$(database)/documents/mediaLinks/$(incoming().lastLinkId)).data.mediaKey == mediaKey
+          ) ||
+          (
+            isAdmin() &&
+            incoming().count >= 0 &&
+            incoming().count <= maxLinksPerTitle()
+          )
+        );
+
+      allow delete: if isAdmin() && isValidMediaKey(mediaKey);
+    }
+
+    // Atomic per-user link counter
+    match /userLinkCounters/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (
+        request.auth.uid == uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().uid == request.auth.uid || isBootstrappedAdmin()
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && uid == request.auth.uid
+        && isValidUserLinkCounter(incoming(), uid)
+        && incoming().updatedAt == request.time
+        && incoming().count == 1
+        && (isAdmin() || incoming().count <= maxLinksPerUser())
+        && isValidId(incoming().lastLinkId)
+        && existsAfter(/databases/$(database)/documents/mediaLinks/$(incoming().lastLinkId))
+        && getAfter(/databases/$(database)/documents/mediaLinks/$(incoming().lastLinkId)).data.authorId == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidUserLinkCounter(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          (
+            uid == request.auth.uid &&
+            incoming().count == existing().count + 1 &&
+            (isAdmin() || incoming().count <= maxLinksPerUser()) &&
+            isValidId(incoming().lastLinkId) &&
+            existsAfter(/databases/$(database)/documents/mediaLinks/$(incoming().lastLinkId)) &&
+            getAfter(/databases/$(database)/documents/mediaLinks/$(incoming().lastLinkId)).data.authorId == request.auth.uid
+          ) ||
+          (
+            isAdmin() &&
+            incoming().count >= 0
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // Strict PII-isolated member profiles & role registry
+    match /memberProfiles/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (
+        request.auth.uid == uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().uid == request.auth.uid || isBootstrappedAdmin()
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && uid == request.auth.uid
+        && isValidMemberProfile(incoming(), uid)
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          incoming().role == 'submitter' ||
+          (isBootstrappedAdmin() && incoming().role == 'admin')
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidMemberProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'updatedAt'])) ||
+          (request.auth.uid == uid && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /submittedTitles/{titleId} {
+      allow get: if isValidId(titleId) && (
+        existing().visibility == 'public' ||
+        (isSignedIn() && existing().authorId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if existing().visibility == 'public' ||
+        (isSignedIn() && existing().authorId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(titleId)
+        && isValidSubmittedTitle(incoming(), titleId)
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(titleId)
+        && isValidSubmittedTitle(incoming(), titleId)
+        && incoming().id == existing().id
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'mediaType', 'releaseYear', 'genre', 'description',
+          'posterUrl', 'creatorOrNetwork', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(titleId);
+    }
+
+    match /mediaLinks/{linkId} {
+      allow get: if isValidId(linkId) && (
+        existing().visibility == 'public' ||
+        (isSignedIn() && existing().authorId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if existing().visibility == 'public' ||
+        (isSignedIn() && existing().authorId == request.auth.uid);
+
+      // Enforces allowed domain + atomic title cap + atomic per-user cap
+      allow create: if isSignedIn()
+        && isValidId(linkId)
+        && isValidMediaLink(incoming(), linkId)
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().verificationStatus == 'pending' && incoming().verifiedBy == '' && incoming().verifiedByName == '' && incoming().moderationNote == '') ||
+          (isModerator() && incoming().verificationStatus == 'verified' && incoming().verifiedBy == request.auth.uid)
+        )
+        && existsAfter(/databases/$(database)/documents/mediaLinkCounters/$(incoming().mediaKey))
+        && getAfter(/databases/$(database)/documents/mediaLinkCounters/$(incoming().mediaKey)).data.lastLinkId == linkId
+        && getAfter(/databases/$(database)/documents/mediaLinkCounters/$(incoming().mediaKey)).data.count <= maxLinksPerTitle()
+        && existsAfter(/databases/$(database)/documents/userLinkCounters/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/userLinkCounters/$(request.auth.uid)).data.lastLinkId == linkId
+        && (isAdmin() || getAfter(/databases/$(database)/documents/userLinkCounters/$(request.auth.uid)).data.count <= maxLinksPerUser());
+
+      allow update: if isSignedIn()
+        && isValidId(linkId)
+        && isValidMediaLink(incoming(), linkId)
+        && incoming().id == existing().id
+        && incoming().mediaKey == existing().mediaKey
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'url', 'domain', 'linkType', 'label', 'notes',
+              'verificationStatus', 'verifiedBy', 'verifiedByName', 'moderationNote',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            isModerator() &&
+            incoming().verifiedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'verificationStatus', 'verifiedBy', 'verifiedByName', 'moderationNote', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(linkId);
+    }
+
+    match /linkVotes/{voteId} {
+      allow get: if isValidVoteId(voteId) && (
+        existing().visibility == 'public' ||
+        (isSignedIn() && existing().authorId == request.auth.uid)
+      );
+      allow list: if existing().visibility == 'public' ||
+        (isSignedIn() && existing().authorId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidVoteId(voteId)
+        && isValidLinkVote(incoming(), voteId)
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/mediaLinks/$(incoming().linkId));
+
+      allow update: if false;
+
+      allow delete: if isSignedIn()
+        && isValidVoteId(voteId)
+        && (existing().authorId == request.auth.uid || isAdmin());
+    }
+  }
+}
