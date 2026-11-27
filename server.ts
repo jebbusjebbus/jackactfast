@@ -1,5 +1,7 @@
 import express, { type Request, type Response } from 'express';
 import dns from 'node:dns';
+import https from 'node:https';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -34,6 +36,9 @@ import {
 
 dotenv.config();
 dns.setDefaultResultOrder('ipv4first');
+if (typeof net.setDefaultAutoSelectFamily === 'function') {
+  net.setDefaultAutoSelectFamily(false);
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -884,23 +889,149 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function isAllowedTvMazeHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return h === 'api.tvmaze.com' || h === 'www.tvmaze.com' || h === 'tvmaze.com';
+}
+
+function tvMazeSingleHttpsGet(
+  targetUrl: string,
+  timeoutMs: number,
+  family: 4 | undefined,
+  redirectsLeft: number
+): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    let parsed: URL;
+    try {
+      parsed = new URL(targetUrl);
+    } catch {
+      reject(new Error('Invalid TVMaze URL.'));
+      return;
+    }
+
+    if (parsed.protocol !== 'https:' || !isAllowedTvMazeHost(parsed.hostname)) {
+      reject(new Error('Blocked non-TVMaze upstream URL.'));
+      return;
+    }
+
+    const req = https.get(
+      parsed,
+      {
+        family,
+        timeout: timeoutMs,
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'CineArchive/1.0 (+https://github.com/jebbusjebbus/jackactfast)',
+          Connection: 'close',
+        },
+      },
+      (res) => {
+        const status = res.statusCode ?? 0;
+        if (
+          (status === 301 || status === 302 || status === 307 || status === 308) &&
+          res.headers.location &&
+          redirectsLeft > 0
+        ) {
+          res.resume();
+          try {
+            const nextUrl = new URL(res.headers.location, parsed);
+            if (nextUrl.protocol !== 'https:' || !isAllowedTvMazeHost(nextUrl.hostname)) {
+              reject(new Error('TVMaze redirected to an untrusted host.'));
+              return;
+            }
+            tvMazeSingleHttpsGet(nextUrl.toString(), timeoutMs, family, redirectsLeft - 1)
+              .then(resolve)
+              .catch(reject);
+          } catch (err) {
+            reject(err);
+          }
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+        const maxBytes = 12 * 1024 * 1024;
+        res.on('data', (chunk: Buffer) => {
+          totalBytes += chunk.length;
+          if (totalBytes > maxBytes) {
+            req.destroy(new Error('TVMaze response exceeded maximum size.'));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        res.on('end', () => {
+          resolve({
+            status,
+            body: Buffer.concat(chunks).toString('utf8'),
+          });
+        });
+        res.on('error', (err) => reject(err));
+      }
+    );
+
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error(`TVMaze request timed out after ${Math.round(timeoutMs / 1000)}s`));
+    });
+    req.on('error', (err) => reject(err));
+  });
+}
+
+async function tvMazeHttpGetJson<T>(
+  url: string,
+  timeoutMs = 15000
+): Promise<{ status: number; data: T | null }> {
+  let result: { status: number; body: string };
+  try {
+    result = await tvMazeSingleHttpsGet(url, timeoutMs, 4, 2);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    if (code === 'ENETUNREACH' || code === 'EADDRNOTAVAIL') {
+      result = await tvMazeSingleHttpsGet(url, timeoutMs, undefined, 2);
+    } else {
+      const detail = code ? `${code}: ${(err as Error).message}` : (err as Error)?.message || 'Network error';
+      throw new Error(`TVMaze connection failed (${detail})`);
+    }
+  }
+
+  if (result.status === 404 || result.status === 429) {
+    return { status: result.status, data: null };
+  }
+  if (result.status < 200 || result.status >= 300) {
+    throw new Error(`TVMaze returned HTTP ${result.status}`);
+  }
+  const parsed = JSON.parse(result.body) as T;
+  return { status: result.status, data: parsed };
+}
+
 async function fetchTvMazePage(page: number): Promise<{ status: number; shows: TvMazeShow[] }> {
   const url = `https://api.tvmaze.com/shows?page=${page}`;
-  const res = await fetch(url, {
-    signal: AbortSignal.timeout(15000),
-    headers: { Accept: 'application/json' },
-  });
-  if (res.status === 404) {
-    return { status: 404, shows: [] };
+  const res = await tvMazeHttpGetJson<TvMazeShow[]>(url, 15000);
+  if (res.status === 404 || res.status === 429) {
+    return { status: res.status, shows: [] };
   }
-  if (res.status === 429) {
-    return { status: 429, shows: [] };
+  return { status: 200, shows: Array.isArray(res.data) ? res.data : [] };
+}
+
+async function fetchTvMazePageWithRetry(page: number): Promise<{ status: number; shows: TvMazeShow[] }> {
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const pageResult = await fetchTvMazePage(page);
+      if (pageResult.status === 429) {
+        await sleep(4000 * attempt);
+        if (tvMazeSyncRuntime.abortRequested) {
+          return pageResult;
+        }
+        continue;
+      }
+      return pageResult;
+    } catch (err) {
+      lastErr = err;
+      if (tvMazeSyncRuntime.abortRequested || attempt === 3) break;
+      await sleep(1500 * attempt);
+    }
   }
-  if (!res.ok) {
-    throw new Error(`TVMaze page ${page} returned HTTP ${res.status}`);
-  }
-  const shows = (await res.json()) as TvMazeShow[];
-  return { status: 200, shows: Array.isArray(shows) ? shows : [] };
+  throw lastErr instanceof Error ? lastErr : new Error('TVMaze page fetch failed.');
 }
 
 function startBackgroundTvMazeSync(options?: { maxPages?: number; reset?: boolean }) {
@@ -943,12 +1074,8 @@ function startBackgroundTvMazeSync(options?: { maxPages?: number; reset?: boolea
         }
         tvMazeSyncRuntime.currentPage = page;
 
-        let pageResult = await fetchTvMazePage(page);
-        if (pageResult.status === 429) {
-          await sleep(4000);
-          if (tvMazeSyncRuntime.abortRequested) break;
-          pageResult = await fetchTvMazePage(page);
-        }
+        const pageResult = await fetchTvMazePageWithRetry(page);
+        if (tvMazeSyncRuntime.abortRequested) break;
 
         if (pageResult.status === 404 || pageResult.shows.length === 0) {
           db.prepare(
@@ -1017,14 +1144,8 @@ async function fetchTvMazeCatalog(): Promise<CatalogItem[]> {
 
 async function fetchTvMazeSearch(term: string): Promise<CatalogItem[]> {
   const url = `https://api.tvmaze.com/search/shows?q=${encodeURIComponent(term)}`;
-  const res = await fetch(url, {
-    signal: AbortSignal.timeout(8000),
-    headers: { Accept: 'application/json' },
-  });
-  if (!res.ok) {
-    throw new Error(`TVMaze Search returned ${res.status}`);
-  }
-  const results = (await res.json()) as Array<{ score?: number; show?: TvMazeShow }>;
+  const res = await tvMazeHttpGetJson<Array<{ score?: number; show?: TvMazeShow }>>(url, 10000);
+  const results = res.data;
   if (!Array.isArray(results)) return [];
 
   return results
@@ -1035,14 +1156,8 @@ async function fetchTvMazeSearch(term: string): Promise<CatalogItem[]> {
 
 async function fetchTvMazeEpisodes(showId: string): Promise<TvSeasonGroup[]> {
   const url = `https://api.tvmaze.com/shows/${encodeURIComponent(showId)}/episodes`;
-  const res = await fetch(url, {
-    signal: AbortSignal.timeout(8000),
-    headers: { Accept: 'application/json' },
-  });
-  if (!res.ok) {
-    throw new Error(`TVMaze episodes returned ${res.status}`);
-  }
-  const raw = (await res.json()) as Array<Record<string, unknown>>;
+  const res = await tvMazeHttpGetJson<Array<Record<string, unknown>>>(url, 10000);
+  const raw = res.data;
   if (!Array.isArray(raw)) return [];
 
   const seasonMap = new Map<number, TvEpisodeItem[]>();
@@ -1106,14 +1221,8 @@ async function fetchTvMazeScheduleDay(
     kind === 'web'
       ? `https://api.tvmaze.com/schedule/web?date=${encodeURIComponent(dateStr)}`
       : `https://api.tvmaze.com/schedule?date=${encodeURIComponent(dateStr)}`;
-  const res = await fetch(endpoint, {
-    signal: AbortSignal.timeout(9000),
-    headers: { Accept: 'application/json' },
-  });
-  if (!res.ok) {
-    throw new Error(`TVMaze ${kind} schedule returned ${res.status}`);
-  }
-  const rows = (await res.json()) as TvMazeScheduleEpisode[];
+  const res = await tvMazeHttpGetJson<TvMazeScheduleEpisode[]>(endpoint, 10000);
+  const rows = res.data;
   if (!Array.isArray(rows)) return [];
   return rows.map((ep) => ({ kind, ep }));
 }
@@ -1515,6 +1624,82 @@ function formatTitleRow(row: Record<string, unknown>) {
   };
 }
 
+const SESSION_COOKIE_NAME = 'ca_session';
+const SESSION_MAX_AGE_SEC = 7 * 24 * 60 * 60;
+
+function parseCookies(req: Request): Record<string, string> {
+  const raw = req.headers.cookie;
+  if (!raw || typeof raw !== 'string') return {};
+  const out: Record<string, string> = {};
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function isHttpsRequest(req: Request): boolean {
+  if (req.secure) return true;
+  const proto = req.get('x-forwarded-proto');
+  if (!proto) return false;
+  return proto.split(',')[0].trim().toLowerCase() === 'https';
+}
+
+function setSessionCookie(req: Request, res: Response, token: string): void {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    `Max-Age=${SESSION_MAX_AGE_SEC}`,
+    'HttpOnly',
+  ];
+  if (isHttpsRequest(req)) {
+    parts.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(req: Request, res: Response): void {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'Max-Age=0',
+    'HttpOnly',
+  ];
+  if (isHttpsRequest(req)) {
+    parts.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function isSameOriginRequest(req: Request): boolean {
+  const origin = req.get('origin');
+  const expectedHost = (req.get('x-forwarded-host') || req.get('host') || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (origin) {
+    try {
+      const parsed = new URL(origin);
+      return Boolean(expectedHost && parsed.host.toLowerCase() === expectedHost);
+    } catch {
+      return false;
+    }
+  }
+  return Boolean(req.get('x-requested-with'));
+}
+
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
@@ -1531,6 +1716,56 @@ async function startServer() {
       hasAdmin: getAdminCount() > 0,
       envPasscodeConfigured: isEnvPasscodeConfigured(),
     });
+  });
+
+  app.get('/api/auth/session', (req, res) => {
+    const cookies = parseCookies(req);
+    const cookieToken = cookies[SESSION_COOKIE_NAME];
+    const header = req.headers.authorization;
+    const bearerToken =
+      header && header.startsWith('Bearer ')
+        ? header.slice('Bearer '.length).trim()
+        : '';
+    const candidateToken = bearerToken || cookieToken || '';
+    if (!candidateToken) {
+      res.json({ authenticated: false, user: null, token: null, userLinkCount: 0 });
+      return;
+    }
+
+    const uid = verifySessionToken(candidateToken);
+    if (!uid) {
+      if (cookieToken) clearSessionCookie(req, res);
+      res.json({ authenticated: false, user: null, token: null, userLinkCount: 0 });
+      return;
+    }
+
+    const row = db
+      .prepare('SELECT id, handle, role FROM users WHERE id = ?')
+      .get(uid) as { id: string; handle: string; role: MemberRole } | undefined;
+    if (!row) {
+      if (cookieToken) clearSessionCookie(req, res);
+      res.json({ authenticated: false, user: null, token: null, userLinkCount: 0 });
+      return;
+    }
+
+    // Issue a fresh rolling token & cookie so active sessions remain signed in
+    const freshToken = createSessionToken(row.id);
+    setSessionCookie(req, res, freshToken);
+    res.json({
+      authenticated: true,
+      token: freshToken,
+      user: { uid: row.id, handle: row.handle, role: row.role },
+      userLinkCount: getUserLinkCount(row.id),
+    });
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ error: 'Cross-origin logout rejected.' });
+      return;
+    }
+    clearSessionCookie(req, res);
+    res.json({ ok: true });
   });
 
   app.post('/api/auth/signup', async (req, res) => {
@@ -1596,6 +1831,7 @@ async function startServer() {
       });
 
       const token = createSessionToken(uid);
+      setSessionCookie(req, res, token);
       res.status(201).json({
         token,
         user: { uid, handle: handleCheck.normalized, role: createdRole },
@@ -1659,6 +1895,7 @@ async function startServer() {
       }
 
       const token = createSessionToken(row.id);
+      setSessionCookie(req, res, token);
       res.json({
         token,
         user: { uid: row.id, handle: row.handle, role: row.role },
@@ -2776,16 +3013,15 @@ async function startServer() {
 
       for (const showId of showIds) {
         try {
-          const r = await fetch(`https://api.tvmaze.com/shows/${encodeURIComponent(showId)}`, {
-            signal: AbortSignal.timeout(10000),
-            headers: { Accept: 'application/json' },
-          });
-          if (!r.ok) {
+          const r = await tvMazeHttpGetJson<TvMazeShow>(
+            `https://api.tvmaze.com/shows/${encodeURIComponent(showId)}`,
+            12000
+          );
+          if (r.status !== 200 || !r.data) {
             failed++;
             continue;
           }
-          const rawShow = (await r.json()) as TvMazeShow;
-          imported += upsertTvMazeShows([rawShow]);
+          imported += upsertTvMazeShows([r.data]);
         } catch {
           failed++;
         }

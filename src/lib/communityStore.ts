@@ -69,6 +69,7 @@ async function apiRequest<T>(
 ): Promise<T> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
   };
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -79,6 +80,7 @@ async function apiRequest<T>(
 
   const res = await fetch(url, {
     method: options.method || 'GET',
+    credentials: 'same-origin',
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
@@ -96,6 +98,26 @@ async function apiRequest<T>(
 
 export async function fetchAuthStatus(): Promise<AuthStatus> {
   return apiRequest<AuthStatus>('/api/auth/status');
+}
+
+export async function restoreAuthSession(): Promise<{
+  authenticated: boolean;
+  token: string | null;
+  user: AuthUser | null;
+  userLinkCount: number;
+}> {
+  return apiRequest<{
+    authenticated: boolean;
+    token: string | null;
+    user: AuthUser | null;
+    userLinkCount: number;
+  }>('/api/auth/session');
+}
+
+export async function logoutSession(): Promise<void> {
+  await apiRequest<{ ok: boolean }>('/api/auth/logout', {
+    method: 'POST',
+  });
 }
 
 export async function signupWithHandle(input: {

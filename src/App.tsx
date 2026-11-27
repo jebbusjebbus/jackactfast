@@ -19,9 +19,11 @@ import {
   fetchAuthStatus,
   fetchCommunitySnapshot,
   fetchTvCountdown,
+  logoutSession,
   MEMBER_ROLE_LABELS,
   moderateMediaLink,
   reportMediaLink,
+  restoreAuthSession,
   saveAdSlot,
   saveLinkSettings,
   submitMediaLink,
@@ -213,6 +215,27 @@ export default function App() {
     },
     [authToken]
   );
+
+  // Restore session from HttpOnly cookie on initial mount so refresh stays logged in
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const session = await restoreAuthSession();
+        if (cancelled || !session.authenticated || !session.token || !session.user) {
+          return;
+        }
+        setAuthToken(session.token);
+        setUser(session.user);
+        setUserLinkCount(session.userLinkCount);
+      } catch {
+        // Ignore transient session restore errors
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Initial load & periodic sync from local SQLite server
   useEffect(() => {
@@ -609,6 +632,9 @@ export default function App() {
   }
 
   function handleSignOut() {
+    logoutSession().catch(() => {
+      // Ignore network errors while clearing local session state
+    });
     setAuthToken(null);
     setUser(null);
     setUserLinkCount(0);
