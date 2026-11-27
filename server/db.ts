@@ -132,6 +132,37 @@ db.exec(`
   );
 
   CREATE INDEX IF NOT EXISTS idx_link_reports_link_id ON link_reports(link_id);
+
+  CREATE TABLE IF NOT EXISTS tvmaze_catalog (
+    media_key TEXT PRIMARY KEY,
+    external_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    title_lower TEXT NOT NULL,
+    release_year INTEGER NOT NULL,
+    genre TEXT NOT NULL,
+    genres_json TEXT NOT NULL,
+    rating REAL DEFAULT NULL,
+    runtime_minutes INTEGER DEFAULT NULL,
+    creator_or_network TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    poster_url TEXT NOT NULL DEFAULT '',
+    external_url TEXT NOT NULL DEFAULT '',
+    weight INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_tvmaze_catalog_title_lower ON tvmaze_catalog(title_lower);
+  CREATE INDEX IF NOT EXISTS idx_tvmaze_catalog_rank ON tvmaze_catalog(weight DESC, rating DESC);
+
+  CREATE TABLE IF NOT EXISTS tvmaze_sync_state (
+    id TEXT PRIMARY KEY,
+    next_page INTEGER NOT NULL DEFAULT 0,
+    completed INTEGER NOT NULL DEFAULT 0,
+    last_synced_at INTEGER NOT NULL DEFAULT 0
+  );
+
+  INSERT OR IGNORE INTO tvmaze_sync_state (id, next_page, completed, last_synced_at)
+  VALUES ('global', 0, 0, 0);
 `);
 
 // Safe schema migration for pre-existing SQLite databases

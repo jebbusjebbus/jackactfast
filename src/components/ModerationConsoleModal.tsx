@@ -22,6 +22,7 @@ import type {
   MemberProfileRecord,
   MemberRole,
   ReportReason,
+  TvMazeSyncStatus,
   VerificationStatus,
 } from '../types/media';
 import {
@@ -31,12 +32,20 @@ import {
   normalizeDomainEntry,
   REPORT_REASON_LABELS,
 } from '../lib/validation';
-import { formatSeasonEpisodeTag, MEMBER_ROLE_LABELS } from '../lib/communityStore';
+import {
+  fetchTvMazeSyncStatus,
+  formatSeasonEpisodeTag,
+  importTvMazeUrls,
+  MEMBER_ROLE_LABELS,
+  startTvMazeSync,
+  stopTvMazeSync,
+} from '../lib/communityStore';
 
 interface ModerationConsoleModalProps {
   isOpen: boolean;
-  initialTab?: 'queue' | 'reports' | 'members' | 'policy' | 'ad';
+  initialTab?: 'queue' | 'reports' | 'members' | 'policy' | 'ad' | 'tvmaze';
   initialAdSlot?: AdSlotId;
+  authToken?: string | null;
   currentUserId: string;
   currentRole: MemberRole;
   links: MediaLinkRecord[];
@@ -45,6 +54,7 @@ interface ModerationConsoleModalProps {
   linkSettings: LinkSettingsRecord;
   heroAd: HeroAdRecord;
   modalAd: HeroAdRecord;
+  onCatalogRefresh?: () => void;
   onClose: () => void;
   onModerateLink: (
     linkId: string,
@@ -75,6 +85,7 @@ export function ModerationConsoleModal({
   isOpen,
   initialTab = 'queue',
   initialAdSlot = 'hero_top_right',
+  authToken,
   currentUserId,
   currentRole,
   links,
@@ -83,6 +94,7 @@ export function ModerationConsoleModal({
   linkSettings,
   heroAd,
   modalAd,
+  onCatalogRefresh,
   onClose,
   onModerateLink,
   onDeleteLink,
@@ -92,7 +104,7 @@ export function ModerationConsoleModal({
   onSaveAdSlot,
 }: ModerationConsoleModalProps) {
   const [activeTab, setActiveTab] = useState<
-    'queue' | 'reports' | 'members' | 'policy' | 'ad'
+    'queue' | 'reports' | 'members' | 'policy' | 'ad' | 'tvmaze'
   >(initialTab);
   const [statusFilter, setStatusFilter] = useState<VerificationStatus | 'all'>(
     'pending'
@@ -122,11 +134,18 @@ export function ModerationConsoleModal({
   const [draftAdCtaLabel, setDraftAdCtaLabel] = useState(heroAd.ctaLabel);
   const [savingAd, setSavingAd] = useState(false);
 
+  // TVMaze Sync & URL Import state
+  const [tvMazeStatus, setTvMazeStatus] = useState<TvMazeSyncStatus | null>(null);
+  const [tvMazeUrlsInput, setTvMazeUrlsInput] = useState('');
+  const [tvMazeBusy, setTvMazeBusy] = useState(false);
+  const [tvMazeNote, setTvMazeNote] = useState<string | null>(null);
+
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
       setSelectedAdSlot(initialAdSlot);
       setError(null);
+      setTvMazeNote(null);
     }
   }, [isOpen, initialTab, initialAdSlot]);
 
@@ -144,6 +163,27 @@ export function ModerationConsoleModal({
     setDraftAdSubtitle(activeAd.subtitle);
     setDraftAdCtaLabel(activeAd.ctaLabel);
   }, [selectedAdSlot, heroAd, modalAd, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !authToken || currentRole !== 'admin' || activeTab !== 'tvmaze') {
+      return;
+    }
+    let cancelled = false;
+    const loadStatus = async () => {
+      try {
+        const st = await fetchTvMazeSyncStatus(authToken);
+        if (!cancelled) setTvMazeStatus(st);
+      } catch {
+        // Ignore transient status poll failures
+      }
+    };
+    loadStatus();
+    const timer = setInterval(loadStatus, 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [isOpen, authToken, currentRole, activeTab]);
 
   const reportedLinkGroups = useMemo(() => {
     const linksById = new Map(links.map((l) => [l.id, l]));
@@ -446,6 +486,20 @@ export function ModerationConsoleModal({
                     }`}
                   >
                     Ad Slot
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('tvmaze');
+                      setError(null);
+                    }}
+                    className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      activeTab === 'tvmaze'
+                        ? 'bg-zinc-800 text-zinc-50'
+                        : 'text-zinc-400 hover:text-zinc-100'
+                    }`}
+                  >
+                    TVMaze Sync
                   </button>
                 </>
               )}
@@ -1144,6 +1198,234 @@ export function ModerationConsoleModal({
                 </button>
               </div>
             </form>
+          )}
+
+          {/* Tab 5: TVMaze Sync & URL Import (Admin Only) */}
+          {isAdmin && activeTab === 'tvmaze' && (
+            <div className="space-y-6">
+              <div className="border border-zinc-800 bg-zinc-950 p-4 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <h3 className="text-sm font-semibold text-zinc-100">
+                      Local TVMaze Show Database (SQLite)
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-1 leading-relaxed max-w-xl">
+                      Sync TVMaze&apos;s paginated show index directly into your Pi&apos;s SQLite database so every show is instantly browsable and searchable without rate limits or waiting.
+                    </p>
+                  </div>
+                  <div className="text-right font-mono">
+                    <p className="text-lg font-semibold text-zinc-50 tabular-nums">
+                      {tvMazeStatus
+                        ? tvMazeStatus.totalSyncedShows.toLocaleString()
+                        : '—'}
+                    </p>
+                    <p className="text-[11px] text-zinc-400">shows stored</p>
+                  </div>
+                </div>
+
+                {tvMazeStatus && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-zinc-800 text-xs">
+                    <div>
+                      <p className="text-zinc-500">Status</p>
+                      <p className="font-mono text-zinc-200 mt-0.5">
+                        {tvMazeStatus.syncing
+                          ? `Syncing page ${tvMazeStatus.currentPage ?? tvMazeStatus.nextPage}...`
+                          : tvMazeStatus.completed
+                            ? 'Full index synced'
+                            : 'Idle'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-zinc-500">Next Page</p>
+                      <p className="font-mono text-zinc-200 mt-0.5 tabular-nums">
+                        Page {tvMazeStatus.nextPage}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-zinc-500">This Run</p>
+                      <p className="font-mono text-zinc-200 mt-0.5 tabular-nums">
+                        +{tvMazeStatus.showsAddedThisRun.toLocaleString()} ({tvMazeStatus.pagesProcessedThisRun} pages)
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-zinc-500">Last Sync</p>
+                      <p className="font-mono text-zinc-200 mt-0.5">
+                        {tvMazeStatus.lastSyncedAt > 0
+                          ? new Date(tvMazeStatus.lastSyncedAt).toLocaleTimeString()
+                          : 'Never'}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {tvMazeStatus?.lastError && (
+                  <p className="text-xs text-red-300 bg-red-950/50 border border-red-900 p-2.5">
+                    {tvMazeStatus.lastError}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  {tvMazeStatus?.syncing ? (
+                    <button
+                      type="button"
+                      disabled={tvMazeBusy || !authToken}
+                      onClick={async () => {
+                        if (!authToken) return;
+                        setTvMazeBusy(true);
+                        setError(null);
+                        try {
+                          const st = await stopTvMazeSync(authToken);
+                          setTvMazeStatus(st);
+                          onCatalogRefresh?.();
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'Unable to stop sync.');
+                        } finally {
+                          setTvMazeBusy(false);
+                        }
+                      }}
+                      className="px-4 py-2 text-xs font-medium bg-red-700 text-white hover:bg-red-600 disabled:opacity-50 cursor-pointer"
+                    >
+                      Stop Background Sync
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={tvMazeBusy || !authToken}
+                        onClick={async () => {
+                          if (!authToken) return;
+                          setTvMazeBusy(true);
+                          setError(null);
+                          setTvMazeNote(null);
+                          try {
+                            const st = await startTvMazeSync(authToken);
+                            setTvMazeStatus(st);
+                            setTvMazeNote('Background full TVMaze sync started (~250 shows/page).');
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Unable to start sync.');
+                          } finally {
+                            setTvMazeBusy(false);
+                          }
+                        }}
+                        className="px-4 py-2 text-xs font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50 cursor-pointer"
+                      >
+                        Sync All TVMaze Shows
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={tvMazeBusy || !authToken}
+                        onClick={async () => {
+                          if (!authToken) return;
+                          setTvMazeBusy(true);
+                          setError(null);
+                          setTvMazeNote(null);
+                          try {
+                            const st = await startTvMazeSync(authToken, { maxPages: 20 });
+                            setTvMazeStatus(st);
+                            setTvMazeNote('Syncing next 20 TVMaze pages (~5,000 shows)...');
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Unable to start batch sync.');
+                          } finally {
+                            setTvMazeBusy(false);
+                          }
+                        }}
+                        className="px-4 py-2 text-xs font-medium bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-zinc-400 disabled:opacity-50 cursor-pointer"
+                      >
+                        Sync Next 20 Pages (~5,000 shows)
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={tvMazeBusy || !authToken}
+                        onClick={async () => {
+                          if (!authToken) return;
+                          setTvMazeBusy(true);
+                          setError(null);
+                          try {
+                            const st = await startTvMazeSync(authToken, {
+                              maxPages: 20,
+                              reset: true,
+                            });
+                            setTvMazeStatus(st);
+                            setTvMazeNote('Restarted TVMaze sync from page 0.');
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Unable to restart sync.');
+                          } finally {
+                            setTvMazeBusy(false);
+                          }
+                        }}
+                        className="px-3 py-2 text-xs font-medium border border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-600 disabled:opacity-50 cursor-pointer"
+                      >
+                        Restart from Page 0
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="border border-zinc-800 bg-zinc-950 p-4 space-y-3">
+                <div>
+                  <label className="block text-sm font-semibold text-zinc-100">
+                    Batch Import TVMaze Show or Page URLs
+                  </label>
+                  <p className="text-xs text-zinc-400 mt-1">
+                    Paste one or more TVMaze show URLs (e.g.{' '}
+                    <span className="font-mono text-zinc-300">
+                      https://www.tvmaze.com/shows/82/game-of-thrones
+                    </span>
+                    ), API page URLs (
+                    <span className="font-mono text-zinc-300">
+                      https://api.tvmaze.com/shows?page=5
+                    </span>
+                    ), or numeric show IDs separated by new lines.
+                  </p>
+                </div>
+
+                <textarea
+                  rows={5}
+                  value={tvMazeUrlsInput}
+                  onChange={(e) => setTvMazeUrlsInput(e.target.value)}
+                  placeholder={`https://www.tvmaze.com/shows/82/game-of-thrones\nhttps://www.tvmaze.com/shows/169/breaking-bad\nhttps://api.tvmaze.com/shows?page=2`}
+                  className="w-full px-3 py-2.5 text-xs font-mono bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                />
+
+                {tvMazeNote && (
+                  <p className="text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-800/70 p-2.5">
+                    {tvMazeNote}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    disabled={tvMazeBusy || !authToken || !tvMazeUrlsInput.trim()}
+                    onClick={async () => {
+                      if (!authToken || !tvMazeUrlsInput.trim()) return;
+                      setTvMazeBusy(true);
+                      setError(null);
+                      setTvMazeNote(null);
+                      try {
+                        const res = await importTvMazeUrls(authToken, tvMazeUrlsInput);
+                        setTvMazeStatus(res.status);
+                        setTvMazeUrlsInput('');
+                        setTvMazeNote(
+                          `Imported ${res.imported.toLocaleString()} TVMaze show${res.imported === 1 ? '' : 's'}${res.failed > 0 ? ` (${res.failed} failed/invalid)` : ''}.`
+                        );
+                        onCatalogRefresh?.();
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : 'Unable to import TVMaze URLs.');
+                      } finally {
+                        setTvMazeBusy(false);
+                      }
+                    }}
+                    className="px-4 py-2 text-xs font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50 cursor-pointer"
+                  >
+                    {tvMazeBusy ? 'Importing...' : 'Import TVMaze URLs'}
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
         </div>
       </div>

@@ -16,6 +16,7 @@ import type {
   CountdownShowFilter,
   CountdownSourceFilter,
   TvCountdownItem,
+  TvMazeSyncStatus,
   TvSeasonGroup,
   VerificationStatus,
 } from '../types/media';
@@ -419,3 +420,61 @@ export async function saveAdSlot(
   });
   return res.ad;
 }
+
+export async function fetchTvMazeSyncStatus(
+  token: string
+): Promise<TvMazeSyncStatus> {
+  const res = await apiRequest<{ status: TvMazeSyncStatus }>(
+    '/api/admin/tvmaze/status',
+    { token }
+  );
+  return res.status;
+}
+
+export async function startTvMazeSync(
+  token: string,
+  options?: { maxPages?: number; reset?: boolean }
+): Promise<TvMazeSyncStatus> {
+  const res = await apiRequest<{ status: TvMazeSyncStatus }>(
+    '/api/admin/tvmaze/sync',
+    {
+      method: 'POST',
+      token,
+      body: options ?? {},
+    }
+  );
+  return res.status;
+}
+
+export async function stopTvMazeSync(
+  token: string
+): Promise<TvMazeSyncStatus> {
+  const res = await apiRequest<{ status: TvMazeSyncStatus }>(
+    '/api/admin/tvmaze/stop',
+    {
+      method: 'POST',
+      token,
+    }
+  );
+  return res.status;
+}
+
+export async function importTvMazeUrls(
+  token: string,
+  input: string
+): Promise<{
+  imported: number;
+  failed: number;
+  status: TvMazeSyncStatus;
+}> {
+  return apiRequest<{
+    imported: number;
+    failed: number;
+    status: TvMazeSyncStatus;
+  }>('/api/admin/tvmaze/import-urls', {
+    method: 'POST',
+    token,
+    body: { input },
+  });
+}
+

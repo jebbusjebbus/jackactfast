@@ -1,4 +1,5 @@
 import express, { type Request, type Response } from 'express';
+import dns from 'node:dns';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -32,6 +33,7 @@ import {
 } from './server/validation.ts';
 
 dotenv.config();
+dns.setDefaultResultOrder('ipv4first');
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -709,26 +711,308 @@ function normalizeTvMazeShow(show: TvMazeShow): CatalogItem | null {
   };
 }
 
-async function fetchTvMazeCatalog(): Promise<CatalogItem[]> {
-  const res = await fetch('https://api.tvmaze.com/shows?page=0', {
-    signal: AbortSignal.timeout(8000),
+function formatTvMazeCatalogRow(row: Record<string, unknown>): CatalogItem {
+  let genres: string[] = ['Drama'];
+  if (typeof row.genres_json === 'string') {
+    try {
+      const parsed = JSON.parse(row.genres_json) as unknown;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        genres = parsed.filter((g): g is string => typeof g === 'string' && g.length > 0);
+      }
+    } catch {
+      // Fallback to single genre
+    }
+  }
+  const genre = String(row.genre || genres[0] || 'Drama');
+  return {
+    mediaKey: String(row.media_key),
+    externalId: String(row.external_id),
+    sourceApi: 'tvmaze',
+    mediaType: 'tv',
+    title: String(row.title),
+    releaseYear: Number(row.release_year || 2024),
+    genre,
+    genres: genres.length > 0 ? genres : [genre],
+    rating: typeof row.rating === 'number' ? row.rating : null,
+    runtimeMinutes: typeof row.runtime_minutes === 'number' ? row.runtime_minutes : null,
+    creatorOrNetwork: String(row.creator_or_network || 'Television Series'),
+    description: String(row.description || ''),
+    posterUrl: String(row.poster_url || ''),
+    externalUrl: String(row.external_url || ''),
+    previewUrl: '',
+  };
+}
+
+function upsertTvMazeShows(rawShows: TvMazeShow[]): number {
+  const now = Date.now();
+  const stmt = db.prepare(`
+    INSERT INTO tvmaze_catalog (
+      media_key, external_id, title, title_lower, release_year, genre, genres_json,
+      rating, runtime_minutes, creator_or_network, description, poster_url,
+      external_url, weight, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(media_key) DO UPDATE SET
+      title = excluded.title,
+      title_lower = excluded.title_lower,
+      release_year = excluded.release_year,
+      genre = excluded.genre,
+      genres_json = excluded.genres_json,
+      rating = excluded.rating,
+      runtime_minutes = excluded.runtime_minutes,
+      creator_or_network = excluded.creator_or_network,
+      description = excluded.description,
+      poster_url = excluded.poster_url,
+      external_url = excluded.external_url,
+      weight = excluded.weight,
+      updated_at = excluded.updated_at
+  `);
+
+  let count = 0;
+  withImmediateTransaction(() => {
+    for (const raw of rawShows) {
+      const item = normalizeTvMazeShow(raw);
+      if (!item) continue;
+      const weight =
+        typeof raw.weight === 'number' && Number.isFinite(raw.weight)
+          ? Math.round(raw.weight)
+          : 0;
+      stmt.run(
+        item.mediaKey,
+        item.externalId,
+        item.title,
+        item.title.toLowerCase(),
+        item.releaseYear,
+        item.genre,
+        JSON.stringify(item.genres),
+        item.rating,
+        item.runtimeMinutes,
+        item.creatorOrNetwork,
+        item.description,
+        item.posterUrl,
+        item.externalUrl,
+        weight,
+        now
+      );
+      count++;
+    }
+  });
+  return count;
+}
+
+function getStoredTvMazeShows(limit = 72): CatalogItem[] {
+  const rows = db
+    .prepare(
+      `SELECT * FROM tvmaze_catalog
+       WHERE poster_url != ''
+       ORDER BY weight DESC, COALESCE(rating, 0) DESC, release_year DESC
+       LIMIT ?`
+    )
+    .all(limit) as Array<Record<string, unknown>>;
+  if (rows.length > 0) {
+    return rows.map(formatTvMazeCatalogRow);
+  }
+  const fallbackRows = db
+    .prepare(
+      `SELECT * FROM tvmaze_catalog
+       ORDER BY weight DESC, COALESCE(rating, 0) DESC
+       LIMIT ?`
+    )
+    .all(limit) as Array<Record<string, unknown>>;
+  return fallbackRows.map(formatTvMazeCatalogRow);
+}
+
+function searchStoredTvMazeShows(term: string, limit = 40): CatalogItem[] {
+  const clean = term.trim().toLowerCase();
+  if (!clean) return [];
+  const pattern = `%${clean}%`;
+  const rows = db
+    .prepare(
+      `SELECT * FROM tvmaze_catalog
+       WHERE title_lower LIKE ?
+       ORDER BY
+         CASE WHEN title_lower = ? THEN 0 WHEN title_lower LIKE ? THEN 1 ELSE 2 END,
+         weight DESC,
+         COALESCE(rating, 0) DESC
+       LIMIT ?`
+    )
+    .all(pattern, clean, `${clean}%`, limit) as Array<Record<string, unknown>>;
+  return rows.map(formatTvMazeCatalogRow);
+}
+
+interface TvMazeSyncRuntimeState {
+  syncing: boolean;
+  abortRequested: boolean;
+  currentPage: number | null;
+  pagesProcessedThisRun: number;
+  showsAddedThisRun: number;
+  lastError: string | null;
+}
+
+const tvMazeSyncRuntime: TvMazeSyncRuntimeState = {
+  syncing: false,
+  abortRequested: false,
+  currentPage: null,
+  pagesProcessedThisRun: 0,
+  showsAddedThisRun: 0,
+  lastError: null,
+};
+
+function getTvMazeSyncStatus() {
+  const countRow = db
+    .prepare('SELECT COUNT(*) AS cnt FROM tvmaze_catalog')
+    .get() as { cnt: number };
+  const stateRow = db
+    .prepare('SELECT next_page, completed, last_synced_at FROM tvmaze_sync_state WHERE id = ?')
+    .get('global') as
+    | { next_page: number; completed: number; last_synced_at: number }
+    | undefined;
+
+  return {
+    totalSyncedShows: Number(countRow?.cnt ?? 0),
+    nextPage: Number(stateRow?.next_page ?? 0),
+    completed: Boolean(stateRow?.completed),
+    lastSyncedAt: Number(stateRow?.last_synced_at ?? 0),
+    syncing: tvMazeSyncRuntime.syncing,
+    currentPage: tvMazeSyncRuntime.currentPage,
+    pagesProcessedThisRun: tvMazeSyncRuntime.pagesProcessedThisRun,
+    showsAddedThisRun: tvMazeSyncRuntime.showsAddedThisRun,
+    lastError: tvMazeSyncRuntime.lastError,
+  };
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchTvMazePage(page: number): Promise<{ status: number; shows: TvMazeShow[] }> {
+  const url = `https://api.tvmaze.com/shows?page=${page}`;
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(15000),
     headers: { Accept: 'application/json' },
   });
+  if (res.status === 404) {
+    return { status: 404, shows: [] };
+  }
+  if (res.status === 429) {
+    return { status: 429, shows: [] };
+  }
   if (!res.ok) {
-    throw new Error(`TVMaze returned ${res.status}`);
+    throw new Error(`TVMaze page ${page} returned HTTP ${res.status}`);
   }
   const shows = (await res.json()) as TvMazeShow[];
-  if (!Array.isArray(shows)) return [];
+  return { status: 200, shows: Array.isArray(shows) ? shows : [] };
+}
 
-  // Select well-rated, complete series with posters for the initial archive view
-  const normalized = shows
-    .filter((s) => s.image?.medium && s.summary && (s.rating?.average ?? 0) >= 7.6)
-    .sort((a, b) => (b.rating?.average ?? 0) - (a.rating?.average ?? 0))
-    .slice(0, 36)
-    .map(normalizeTvMazeShow)
-    .filter((item): item is CatalogItem => item !== null);
+function startBackgroundTvMazeSync(options?: { maxPages?: number; reset?: boolean }) {
+  if (tvMazeSyncRuntime.syncing) return;
 
-  return normalized;
+  if (options?.reset) {
+    db.prepare(
+      'UPDATE tvmaze_sync_state SET next_page = 0, completed = 0 WHERE id = ?'
+    ).run('global');
+  }
+
+  const maxPages =
+    typeof options?.maxPages === 'number' && options.maxPages > 0
+      ? Math.min(500, Math.round(options.maxPages))
+      : null;
+
+  tvMazeSyncRuntime.syncing = true;
+  tvMazeSyncRuntime.abortRequested = false;
+  tvMazeSyncRuntime.pagesProcessedThisRun = 0;
+  tvMazeSyncRuntime.showsAddedThisRun = 0;
+  tvMazeSyncRuntime.lastError = null;
+
+  (async () => {
+    try {
+      const stateRow = db
+        .prepare('SELECT next_page, completed FROM tvmaze_sync_state WHERE id = ?')
+        .get('global') as { next_page: number; completed: number } | undefined;
+
+      let page = Number(stateRow?.next_page ?? 0);
+      if (stateRow?.completed && !options?.reset) {
+        page = 0;
+        db.prepare(
+          'UPDATE tvmaze_sync_state SET next_page = 0, completed = 0 WHERE id = ?'
+        ).run('global');
+      }
+
+      while (!tvMazeSyncRuntime.abortRequested) {
+        if (maxPages !== null && tvMazeSyncRuntime.pagesProcessedThisRun >= maxPages) {
+          break;
+        }
+        tvMazeSyncRuntime.currentPage = page;
+
+        let pageResult = await fetchTvMazePage(page);
+        if (pageResult.status === 429) {
+          await sleep(4000);
+          if (tvMazeSyncRuntime.abortRequested) break;
+          pageResult = await fetchTvMazePage(page);
+        }
+
+        if (pageResult.status === 404 || pageResult.shows.length === 0) {
+          db.prepare(
+            'UPDATE tvmaze_sync_state SET next_page = ?, completed = 1, last_synced_at = ? WHERE id = ?'
+          ).run(page, Date.now(), 'global');
+          catalogCache = null;
+          break;
+        }
+
+        const saved = upsertTvMazeShows(pageResult.shows);
+        tvMazeSyncRuntime.showsAddedThisRun += saved;
+        tvMazeSyncRuntime.pagesProcessedThisRun += 1;
+        page += 1;
+
+        db.prepare(
+          'UPDATE tvmaze_sync_state SET next_page = ?, completed = 0, last_synced_at = ? WHERE id = ?'
+        ).run(page, Date.now(), 'global');
+
+        // Refresh catalog cache periodically so newly synced shows appear immediately
+        if (tvMazeSyncRuntime.pagesProcessedThisRun % 5 === 1) {
+          catalogCache = null;
+        }
+
+        await sleep(600);
+      }
+    } catch (err) {
+      tvMazeSyncRuntime.lastError =
+        err instanceof Error ? err.message : 'TVMaze sync encountered an error.';
+      console.error('Background TVMaze sync error:', err);
+    } finally {
+      tvMazeSyncRuntime.syncing = false;
+      tvMazeSyncRuntime.abortRequested = false;
+      tvMazeSyncRuntime.currentPage = null;
+      catalogCache = null;
+    }
+  })();
+}
+
+async function fetchTvMazeCatalog(): Promise<CatalogItem[]> {
+  const existing = getStoredTvMazeShows(72);
+  if (existing.length >= 24) {
+    return existing;
+  }
+
+  // Seed initial TVMaze pages into SQLite for fast local browsing & search
+  const pages = await Promise.allSettled([fetchTvMazePage(0), fetchTvMazePage(1)]);
+  let seeded = 0;
+  for (const res of pages) {
+    if (res.status === 'fulfilled' && res.value.shows.length > 0) {
+      seeded += upsertTvMazeShows(res.value.shows);
+    }
+  }
+
+  if (seeded > 0) {
+    db.prepare(
+      'UPDATE tvmaze_sync_state SET next_page = MAX(next_page, 2), last_synced_at = ? WHERE id = ?'
+    ).run(Date.now(), 'global');
+    return getStoredTvMazeShows(72);
+  }
+
+  if (existing.length > 0) {
+    return existing;
+  }
+  throw new Error('TVMaze shows API returned no data.');
 }
 
 async function fetchTvMazeSearch(term: string): Promise<CatalogItem[]> {
@@ -967,6 +1251,18 @@ async function buildInitialCatalog(): Promise<CacheEntry> {
       if (!seen.has(item.mediaKey)) {
         seen.add(item.mediaKey);
         shows.push(item);
+      }
+    }
+  } else {
+    console.warn('TVMaze catalog fetch failed:', tvShows.reason);
+    const storedFallback = getStoredTvMazeShows(72);
+    if (storedFallback.length > 0) {
+      sources.push('TVMaze Shows API (Cached)');
+      for (const item of storedFallback) {
+        if (!seen.has(item.mediaKey)) {
+          seen.add(item.mediaKey);
+          shows.push(item);
+        }
       }
     }
   }
@@ -2365,6 +2661,153 @@ async function startServer() {
     });
   });
 
+  // Admin TVMaze Full Index Sync & URL Batch Import
+  app.get('/api/admin/tvmaze/status', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+    res.json({ status: getTvMazeSyncStatus() });
+  });
+
+  app.post('/api/admin/tvmaze/sync', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    const rawMaxPages = req.body?.maxPages;
+    const maxPages =
+      typeof rawMaxPages === 'number' && Number.isFinite(rawMaxPages) && rawMaxPages > 0
+        ? Math.min(500, Math.round(rawMaxPages))
+        : undefined;
+    const reset = req.body?.reset === true;
+
+    startBackgroundTvMazeSync({ maxPages, reset });
+    res.json({ status: getTvMazeSyncStatus() });
+  });
+
+  app.post('/api/admin/tvmaze/stop', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+    tvMazeSyncRuntime.abortRequested = true;
+    res.json({ status: getTvMazeSyncStatus() });
+  });
+
+  app.post('/api/admin/tvmaze/import-urls', async (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    try {
+      const rawInput = typeof req.body?.input === 'string' ? req.body.input : '';
+      const tokens = rawInput
+        .split(/[\s,]+/)
+        .map((t: string) => t.trim())
+        .filter(Boolean)
+        .slice(0, 100);
+
+      if (tokens.length === 0) {
+        res.status(400).json({
+          error:
+            'Paste at least one TVMaze show URL (e.g. https://www.tvmaze.com/shows/82/game-of-thrones) or page URL.',
+        });
+        return;
+      }
+
+      const showIds = new Set<string>();
+      const pageNums = new Set<number>();
+      let invalidCount = 0;
+
+      for (const token of tokens) {
+        if (/^\d{1,8}$/.test(token)) {
+          showIds.add(token);
+          continue;
+        }
+        try {
+          const parsed = new URL(token);
+          const host = parsed.hostname.toLowerCase();
+          if (
+            host !== 'tvmaze.com' &&
+            host !== 'www.tvmaze.com' &&
+            host !== 'api.tvmaze.com'
+          ) {
+            invalidCount++;
+            continue;
+          }
+          const showMatch = parsed.pathname.match(/^\/shows\/(\d{1,8})(?:\/|$)/);
+          if (showMatch) {
+            showIds.add(showMatch[1]);
+            continue;
+          }
+          if (
+            parsed.pathname === '/shows' &&
+            parsed.searchParams.has('page') &&
+            /^\d{1,4}$/.test(parsed.searchParams.get('page') || '')
+          ) {
+            pageNums.add(Number(parsed.searchParams.get('page')));
+            continue;
+          }
+          invalidCount++;
+        } catch {
+          invalidCount++;
+        }
+      }
+
+      if (showIds.size === 0 && pageNums.size === 0) {
+        res.status(400).json({
+          error:
+            'No valid TVMaze URLs or IDs found. Expected URLs like https://www.tvmaze.com/shows/82/game-of-thrones or https://api.tvmaze.com/shows?page=0.',
+        });
+        return;
+      }
+
+      let imported = 0;
+      let failed = invalidCount;
+
+      for (const page of pageNums) {
+        try {
+          const pageRes = await fetchTvMazePage(page);
+          if (pageRes.status === 200 && pageRes.shows.length > 0) {
+            imported += upsertTvMazeShows(pageRes.shows);
+          } else {
+            failed++;
+          }
+        } catch {
+          failed++;
+        }
+        await sleep(300);
+      }
+
+      for (const showId of showIds) {
+        try {
+          const r = await fetch(`https://api.tvmaze.com/shows/${encodeURIComponent(showId)}`, {
+            signal: AbortSignal.timeout(10000),
+            headers: { Accept: 'application/json' },
+          });
+          if (!r.ok) {
+            failed++;
+            continue;
+          }
+          const rawShow = (await r.json()) as TvMazeShow;
+          imported += upsertTvMazeShows([rawShow]);
+        } catch {
+          failed++;
+        }
+        if (showIds.size > 5) {
+          await sleep(200);
+        }
+      }
+
+      catalogCache = null;
+      searchCache.clear();
+
+      res.json({
+        imported,
+        failed,
+        status: getTvMazeSyncStatus(),
+      });
+    } catch (err) {
+      console.error('TVMaze URL import error:', err);
+      res.status(500).json({ error: 'Unable to import TVMaze URLs.' });
+    }
+  });
+
   // Live Movie & TV API Routes
   app.get('/api/catalog', async (req, res) => {
     try {
@@ -2372,7 +2815,8 @@ async function startServer() {
       if (
         !refresh &&
         catalogCache &&
-        Date.now() - catalogCache.fetchedAt < CATALOG_CACHE_TTL_MS
+        Date.now() - catalogCache.fetchedAt < CATALOG_CACHE_TTL_MS &&
+        catalogCache.items.some((i) => i.mediaType === 'tv')
       ) {
         res.json({
           items: catalogCache.items,
@@ -2435,6 +2879,16 @@ async function startServer() {
       const settled = await Promise.allSettled(tasks);
       const seen = new Set<string>();
       const combined: CatalogItem[] = [];
+
+      if (mediaTypeFilter === 'all' || mediaTypeFilter === 'tv') {
+        const localShows = searchStoredTvMazeShows(rawQuery, 40);
+        for (const item of localShows) {
+          if (!seen.has(item.mediaKey)) {
+            seen.add(item.mediaKey);
+            combined.push(item);
+          }
+        }
+      }
 
       for (const result of settled) {
         if (result.status === 'fulfilled') {
@@ -2532,6 +2986,14 @@ async function startServer() {
       const settled = await Promise.allSettled(tasks);
       const seen = new Set<string>();
       const combined: CatalogItem[] = [];
+      if (mediaTypeFilter === 'all' || mediaTypeFilter === 'tv') {
+        for (const item of searchStoredTvMazeShows(rawQuery, 20)) {
+          if (!seen.has(item.mediaKey)) {
+            seen.add(item.mediaKey);
+            combined.push(item);
+          }
+        }
+      }
       for (const result of settled) {
         if (result.status === 'fulfilled') {
           for (const item of result.value) {
@@ -2544,7 +3006,7 @@ async function startServer() {
       }
 
       res.json({
-        items: combined.slice(0, 20),
+        items: combined.slice(0, 25),
         source: 'fallback',
         tmdbConfigured: false,
         cached: false,

@@ -135,7 +135,7 @@ export default function App() {
     useState<LinkCategory>('stream');
   const [moderationOpen, setModerationOpen] = useState(false);
   const [moderationTab, setModerationTab] = useState<
-    'queue' | 'reports' | 'members' | 'policy' | 'ad'
+    'queue' | 'reports' | 'members' | 'policy' | 'ad' | 'tvmaze'
   >('queue');
   const [moderationAdSlot, setModerationAdSlot] =
     useState<AdSlotId>('hero_top_right');
@@ -1439,6 +1439,7 @@ export default function App() {
         isOpen={moderationOpen}
         initialTab={moderationTab}
         initialAdSlot={moderationAdSlot}
+        authToken={authToken}
         currentUserId={user?.uid ?? ''}
         currentRole={currentRole}
         links={mediaLinks}
@@ -1447,6 +1448,7 @@ export default function App() {
         linkSettings={linkSettings}
         heroAd={heroAd}
         modalAd={modalAd}
+        onCatalogRefresh={() => loadCatalog(true)}
         onClose={() => setModerationOpen(false)}
         onModerateLink={handleModerateLink}
         onDeleteLink={handleDeleteLink}

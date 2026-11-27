@@ -181,3 +181,16 @@ export interface TvCountdownItem {
   show: CatalogItem;
 }
 
+export interface TvMazeSyncStatus {
+  totalSyncedShows: number;
+  nextPage: number;
+  completed: boolean;
+  lastSyncedAt: number;
+  syncing: boolean;
+  currentPage: number | null;
+  pagesProcessedThisRun: number;
+  showsAddedThisRun: number;
+  lastError: string | null;
+}
+
+
