@@ -18,6 +18,7 @@ import {
   fetchAdminMembers,
   fetchAuthStatus,
   fetchCommunitySnapshot,
+  fetchTvCatalogPage,
   fetchTvCountdown,
   logoutSession,
   MEMBER_ROLE_LABELS,
@@ -97,8 +98,17 @@ export default function App() {
   // Catalog API state
   const [apiItems, setApiItems] = useState<CatalogItem[]>([]);
   const [apiSources, setApiSources] = useState<string[]>([]);
+  const [totalTvCount, setTotalTvCount] = useState(0);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
+
+  // Server-paginated SQLite TVMaze catalog state (for browsing all synced TV shows)
+  const [tvCatalogItems, setTvCatalogItems] = useState<CatalogItem[]>([]);
+  const [tvCatalogTotal, setTvCatalogTotal] = useState(0);
+  const [tvCatalogGenres, setTvCatalogGenres] = useState<string[]>([]);
+  const [tvCatalogHasMore, setTvCatalogHasMore] = useState(false);
+  const [tvCatalogLoading, setTvCatalogLoading] = useState(false);
+  const [tvCatalogLoadingMore, setTvCatalogLoadingMore] = useState(false);
 
   // Live API Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -257,37 +267,95 @@ export default function App() {
     }
   }, [isAdmin, authToken, refreshMembers]);
 
-  // Load initial API catalog
-  const loadCatalog = useCallback(async (forceRefresh = false) => {
-    setCatalogLoading(true);
-    setCatalogError(null);
-    try {
-      const res = await fetch(
-        forceRefresh ? '/api/catalog?refresh=1' : '/api/catalog'
-      );
-      if (!res.ok) {
-        throw new Error('Failed to load movie and TV catalog from API.');
+  const loadTvCatalogPage = useCallback(
+    async (offset = 0, append = false) => {
+      if (append) {
+        setTvCatalogLoadingMore(true);
+      } else {
+        setTvCatalogLoading(true);
       }
-      const data = (await res.json()) as {
-        items?: CatalogItem[];
-        sources?: string[];
-      };
-      setApiItems(Array.isArray(data.items) ? data.items : []);
-      setApiSources(Array.isArray(data.sources) ? data.sources : []);
-    } catch (err) {
-      setCatalogError(
-        err instanceof Error
-          ? err.message
-          : 'Could not reach the movie and television API.'
-      );
-    } finally {
-      setCatalogLoading(false);
-    }
-  }, []);
+      try {
+        const res = await fetchTvCatalogPage({
+          offset,
+          limit: 48,
+          genre: genreFilter,
+          sort: sortMode,
+        });
+        setTvCatalogItems((prev) => {
+          if (!append) return res.items;
+          const seen = new Set(prev.map((i) => i.mediaKey));
+          const merged = [...prev];
+          for (const item of res.items) {
+            if (!seen.has(item.mediaKey)) {
+              seen.add(item.mediaKey);
+              merged.push(item);
+            }
+          }
+          return merged;
+        });
+        setTvCatalogTotal(res.totalCount);
+        setTvCatalogGenres(res.genres);
+        setTvCatalogHasMore(res.hasMore);
+        if (genreFilter === 'all') {
+          setTotalTvCount(res.totalCount);
+        }
+      } catch (err) {
+        console.error('Failed to load TV catalog page:', err);
+      } finally {
+        setTvCatalogLoading(false);
+        setTvCatalogLoadingMore(false);
+      }
+    },
+    [genreFilter, sortMode]
+  );
+
+  // Load initial API catalog
+  const loadCatalog = useCallback(
+    async (forceRefresh = false) => {
+      setCatalogLoading(true);
+      setCatalogError(null);
+      try {
+        const res = await fetch(
+          forceRefresh ? '/api/catalog?refresh=1' : '/api/catalog'
+        );
+        if (!res.ok) {
+          throw new Error('Failed to load movie and TV catalog from API.');
+        }
+        const data = (await res.json()) as {
+          items?: CatalogItem[];
+          sources?: string[];
+          totalTvCount?: number;
+        };
+        setApiItems(Array.isArray(data.items) ? data.items : []);
+        setApiSources(Array.isArray(data.sources) ? data.sources : []);
+        if (typeof data.totalTvCount === 'number') {
+          setTotalTvCount(data.totalTvCount);
+        }
+        if (forceRefresh) {
+          loadTvCatalogPage(0, false);
+        }
+      } catch (err) {
+        setCatalogError(
+          err instanceof Error
+            ? err.message
+            : 'Could not reach the movie and television API.'
+        );
+      } finally {
+        setCatalogLoading(false);
+      }
+    },
+    [loadTvCatalogPage]
+  );
 
   useEffect(() => {
     loadCatalog(false);
   }, [loadCatalog]);
+
+  useEffect(() => {
+    if (typeFilter === 'tv' && searchQuery.trim().length < 2) {
+      loadTvCatalogPage(0, false);
+    }
+  }, [typeFilter, searchQuery, loadTvCatalogPage]);
 
   const loadCountdown = useCallback(
     async (forceRefresh = false) => {
@@ -511,6 +579,19 @@ export default function App() {
 
   const availableGenres = useMemo(() => {
     const set = new Set<string>();
+    if (typeFilter === 'tv' && searchItems === null && tvCatalogGenres.length > 0) {
+      for (const g of tvCatalogGenres) {
+        if (g) set.add(g);
+      }
+      for (const c of communityCatalogItems) {
+        if (c.mediaType === 'tv') {
+          for (const g of c.genres) {
+            if (g) set.add(g);
+          }
+        }
+      }
+      return Array.from(set).sort((a, b) => a.localeCompare(b));
+    }
     const sourceList =
       typeFilter === 'countdown'
         ? countdownItems.map((c) => c.show)
@@ -521,9 +602,39 @@ export default function App() {
       }
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [allCombinedItems, countdownItems, typeFilter]);
+  }, [
+    allCombinedItems,
+    communityCatalogItems,
+    countdownItems,
+    searchItems,
+    tvCatalogGenres,
+    typeFilter,
+  ]);
+
+  const isUsingServerTvCatalog =
+    typeFilter === 'tv' && searchItems === null && tvCatalogItems.length > 0;
 
   const filteredItems = useMemo(() => {
+    if (isUsingServerTvCatalog) {
+      const seen = new Set<string>();
+      const merged: CatalogItem[] = [];
+      for (const c of communityCatalogItems) {
+        if (c.mediaType !== 'tv') continue;
+        if (genreFilter !== 'all' && !c.genres.includes(genreFilter)) continue;
+        if (!seen.has(c.mediaKey)) {
+          seen.add(c.mediaKey);
+          merged.push(c);
+        }
+      }
+      for (const item of tvCatalogItems) {
+        if (!seen.has(item.mediaKey)) {
+          seen.add(item.mediaKey);
+          merged.push(item);
+        }
+      }
+      return merged;
+    }
+
     let list = allCombinedItems;
 
     if (typeFilter === 'movie') {
@@ -568,14 +679,19 @@ export default function App() {
     return list;
   }, [
     allCombinedItems,
-    typeFilter,
+    communityCatalogItems,
     genreFilter,
-    sortMode,
-    linksByMediaKey,
+    isUsingServerTvCatalog,
     latestLinkTimestampByMediaKey,
+    linksByMediaKey,
+    sortMode,
+    tvCatalogItems,
+    typeFilter,
   ]);
 
-  const visibleItems = filteredItems.slice(0, visibleCount);
+  const visibleItems = isUsingServerTvCatalog
+    ? filteredItems
+    : filteredItems.slice(0, visibleCount);
 
   const pendingLinkCount = useMemo(
     () => mediaLinks.filter((l) => l.verificationStatus === 'pending').length,
@@ -898,7 +1014,16 @@ export default function App() {
               <div>
                 <p className="text-xs text-zinc-400 mb-1">Imported API Titles</p>
                 <p className="font-mono text-2xl font-medium tabular-nums text-zinc-50">
-                  {catalogLoading ? '—' : apiItems.length + submittedTitles.length}
+                  {catalogLoading
+                    ? '—'
+                    : (
+                        apiItems.filter((i) => i.mediaType === 'movie').length +
+                        Math.max(
+                          apiItems.filter((i) => i.mediaType === 'tv').length,
+                          totalTvCount
+                        ) +
+                        submittedTitles.length
+                      ).toLocaleString()}
                 </p>
               </div>
 
@@ -1015,7 +1140,9 @@ export default function App() {
                 <p className="text-sm text-zinc-400 mt-1">
                   {typeFilter === 'countdown'
                     ? 'Upcoming broadcast and streaming episodes from TVMaze with live countdowns — click any show for details or submit a link.'
-                    : 'Click any title to view full details or submit community links.'}
+                    : isUsingServerTvCatalog
+                      ? `Showing ${visibleItems.length.toLocaleString()} of ${tvCatalogTotal.toLocaleString()} TV shows — click any title to view details or submit a link.`
+                      : 'Click any title to view full details or submit community links.'}
                 </p>
               </div>
 
@@ -1076,7 +1203,13 @@ export default function App() {
                 {(
                   [
                     { id: 'movie', label: 'Movies' },
-                    { id: 'tv', label: 'TV Shows' },
+                    {
+                      id: 'tv',
+                      label:
+                        totalTvCount > 0
+                          ? `TV Shows (${totalTvCount.toLocaleString()})`
+                          : 'TV Shows',
+                    },
                     { id: 'countdown', label: 'TV Countdown' },
                     { id: 'community', label: 'With Links' },
                   ] as const
@@ -1252,7 +1385,12 @@ export default function App() {
                   </div>
                 )}
 
-                {(catalogLoading || searchLoading) && (
+                {(catalogLoading ||
+                  searchLoading ||
+                  (typeFilter === 'tv' &&
+                    searchItems === null &&
+                    tvCatalogLoading &&
+                    tvCatalogItems.length === 0)) && (
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 lg:gap-4">
                     {Array.from({ length: 12 }).map((_, idx) => (
                       <div
@@ -1270,7 +1408,14 @@ export default function App() {
                   </div>
                 )}
 
-                {!catalogLoading && !searchLoading && visibleItems.length === 0 && (
+                {!catalogLoading &&
+                  !searchLoading &&
+                  !(
+                    typeFilter === 'tv' &&
+                    searchItems === null &&
+                    tvCatalogLoading
+                  ) &&
+                  visibleItems.length === 0 && (
                   <div className="bg-zinc-900 border border-zinc-800 p-12 text-center">
                     <h3 className="font-serif text-xl font-semibold text-zinc-50 mb-2">
                       No matching titles found
@@ -1317,16 +1462,35 @@ export default function App() {
                       ))}
                     </div>
 
-                    {filteredItems.length > visibleItems.length && (
-                      <div className="mt-10 flex items-center justify-center">
-                        <button
-                          type="button"
-                          onClick={() => setVisibleCount((prev) => prev + 24)}
-                          className="px-6 py-3 text-sm font-medium bg-zinc-900 border border-zinc-700 text-zinc-100 hover:border-zinc-400 transition-colors cursor-pointer"
-                        >
-                          Load More Titles ({filteredItems.length - visibleItems.length} remaining)
-                        </button>
-                      </div>
+                    {isUsingServerTvCatalog ? (
+                      tvCatalogHasMore && (
+                        <div className="mt-10 flex items-center justify-center">
+                          <button
+                            type="button"
+                            disabled={tvCatalogLoadingMore}
+                            onClick={() =>
+                              loadTvCatalogPage(tvCatalogItems.length, true)
+                            }
+                            className="px-6 py-3 text-sm font-medium bg-zinc-900 border border-zinc-700 text-zinc-100 hover:border-zinc-400 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            {tvCatalogLoadingMore
+                              ? 'Loading More TV Shows...'
+                              : `Load More TV Shows (${Math.max(0, tvCatalogTotal - tvCatalogItems.length).toLocaleString()} remaining)`}
+                          </button>
+                        </div>
+                      )
+                    ) : (
+                      filteredItems.length > visibleItems.length && (
+                        <div className="mt-10 flex items-center justify-center">
+                          <button
+                            type="button"
+                            onClick={() => setVisibleCount((prev) => prev + 24)}
+                            className="px-6 py-3 text-sm font-medium bg-zinc-900 border border-zinc-700 text-zinc-100 hover:border-zinc-400 transition-colors cursor-pointer"
+                          >
+                            Load More Titles ({filteredItems.length - visibleItems.length} remaining)
+                          </button>
+                        </div>
+                      )
                     )}
                   </>
                 )}

@@ -804,6 +804,217 @@ function upsertTvMazeShows(rawShows: TvMazeShow[]): number {
   return count;
 }
 
+function getStoredTvMazeCount(): number {
+  const row = db
+    .prepare('SELECT COUNT(*) AS cnt FROM tvmaze_catalog')
+    .get() as { cnt: number } | undefined;
+  return Number(row?.cnt ?? 0);
+}
+
+let cachedTvGenres: { genres: string[]; computedAt: number; count: number } | null =
+  null;
+
+function getStoredTvMazeGenres(): string[] {
+  const currentCount = getStoredTvMazeCount();
+  if (
+    cachedTvGenres &&
+    cachedTvGenres.count === currentCount &&
+    Date.now() - cachedTvGenres.computedAt < 5 * 60 * 1000
+  ) {
+    return cachedTvGenres.genres;
+  }
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT j.value AS genre
+       FROM tvmaze_catalog, json_each(tvmaze_catalog.genres_json) AS j
+       WHERE j.value != ''
+       ORDER BY j.value ASC`
+    )
+    .all() as Array<{ genre: string }>;
+  const genres = rows.map((r) => String(r.genre)).filter(Boolean);
+  cachedTvGenres = { genres, computedAt: Date.now(), count: currentCount };
+  return genres;
+}
+
+function queryStoredTvMazeShows(options: {
+  offset: number;
+  limit: number;
+  genre: string;
+  sort: 'featured' | 'year' | 'rating' | 'links';
+}): { items: CatalogItem[]; totalCount: number } {
+  const offset = Math.max(0, Math.floor(options.offset));
+  const limit = Math.min(120, Math.max(1, Math.floor(options.limit)));
+  const cleanGenre = options.genre.trim();
+  const hasGenre = cleanGenre !== '' && cleanGenre !== 'all';
+
+  const countRow = (
+    hasGenre
+      ? db
+          .prepare(
+            `SELECT COUNT(*) AS cnt FROM tvmaze_catalog
+             WHERE EXISTS (SELECT 1 FROM json_each(genres_json) WHERE value = ?)`
+          )
+          .get(cleanGenre)
+      : db.prepare('SELECT COUNT(*) AS cnt FROM tvmaze_catalog').get()
+  ) as { cnt: number };
+  const totalCount = Number(countRow?.cnt ?? 0);
+
+  if (totalCount === 0 || offset >= totalCount) {
+    return { items: [], totalCount };
+  }
+
+  if (options.sort === 'year' || options.sort === 'rating') {
+    const orderClause =
+      options.sort === 'year'
+        ? 'ORDER BY release_year DESC, weight DESC, COALESCE(rating, 0) DESC, media_key ASC'
+        : 'ORDER BY COALESCE(rating, -1) DESC, weight DESC, release_year DESC, media_key ASC';
+    const rows = (
+      hasGenre
+        ? db
+            .prepare(
+              `SELECT * FROM tvmaze_catalog
+               WHERE EXISTS (SELECT 1 FROM json_each(genres_json) WHERE value = ?)
+               ${orderClause}
+               LIMIT ? OFFSET ?`
+            )
+            .all(cleanGenre, limit, offset)
+        : db
+            .prepare(
+              `SELECT * FROM tvmaze_catalog
+               ${orderClause}
+               LIMIT ? OFFSET ?`
+            )
+            .all(limit, offset)
+    ) as Array<Record<string, unknown>>;
+    return { items: rows.map(formatTvMazeCatalogRow), totalCount };
+  }
+
+  // 'featured' or 'links': put TV shows with community links first, then rank by weight/rating
+  const linkStatsRows = db
+    .prepare(
+      `SELECT media_key, COUNT(*) AS link_count, MAX(created_at) AS last_link_at
+       FROM media_links
+       WHERE media_type = 'tv' AND verification_status != 'rejected'
+       GROUP BY media_key`
+    )
+    .all() as Array<{ media_key: string; link_count: number; last_link_at: number }>;
+
+  const statsMap = new Map<string, { linkCount: number; lastLinkAt: number }>();
+  for (const r of linkStatsRows) {
+    statsMap.set(String(r.media_key), {
+      linkCount: Number(r.link_count || 0),
+      lastLinkAt: Number(r.last_link_at || 0),
+    });
+  }
+
+  const linkedTvKeys = Array.from(statsMap.keys());
+  let linkedMatched: CatalogItem[] = [];
+  if (linkedTvKeys.length > 0) {
+    const chunkSize = 400;
+    for (let i = 0; i < linkedTvKeys.length; i += chunkSize) {
+      const chunk = linkedTvKeys.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const rows = (
+        hasGenre
+          ? db
+              .prepare(
+                `SELECT * FROM tvmaze_catalog
+                 WHERE media_key IN (${placeholders})
+                   AND EXISTS (SELECT 1 FROM json_each(genres_json) WHERE value = ?)`
+              )
+              .all(...chunk, cleanGenre)
+          : db
+              .prepare(
+                `SELECT * FROM tvmaze_catalog
+                 WHERE media_key IN (${placeholders})`
+              )
+              .all(...chunk)
+      ) as Array<Record<string, unknown>>;
+      for (const row of rows) {
+        linkedMatched.push(formatTvMazeCatalogRow(row));
+      }
+    }
+
+    linkedMatched.sort((a, b) => {
+      const sa = statsMap.get(a.mediaKey);
+      const sb = statsMap.get(b.mediaKey);
+      if (options.sort === 'links') {
+        const diff = (sb?.linkCount ?? 0) - (sa?.linkCount ?? 0);
+        if (diff !== 0) return diff;
+      }
+      return (sb?.lastLinkAt ?? 0) - (sa?.lastLinkAt ?? 0);
+    });
+  }
+
+  const linkedSlice = linkedMatched.slice(offset, offset + limit);
+  const remainingNeeded = limit - linkedSlice.length;
+  if (remainingNeeded <= 0) {
+    return { items: linkedSlice, totalCount };
+  }
+
+  const remainingOffset = Math.max(0, offset - linkedMatched.length);
+  const linkedKeySet = new Set(linkedMatched.map((i) => i.mediaKey));
+
+  let unlinkedRows: Array<Record<string, unknown>> = [];
+  if (linkedMatched.length > 0 && linkedMatched.length <= 400) {
+    const excludedKeys = Array.from(linkedKeySet);
+    const placeholders = excludedKeys.map(() => '?').join(', ');
+    unlinkedRows = (
+      hasGenre
+        ? db
+            .prepare(
+              `SELECT * FROM tvmaze_catalog
+               WHERE media_key NOT IN (${placeholders})
+                 AND EXISTS (SELECT 1 FROM json_each(genres_json) WHERE value = ?)
+               ORDER BY weight DESC, COALESCE(rating, 0) DESC, release_year DESC, media_key ASC
+               LIMIT ? OFFSET ?`
+            )
+            .all(...excludedKeys, cleanGenre, remainingNeeded, remainingOffset)
+        : db
+            .prepare(
+              `SELECT * FROM tvmaze_catalog
+               WHERE media_key NOT IN (${placeholders})
+               ORDER BY weight DESC, COALESCE(rating, 0) DESC, release_year DESC, media_key ASC
+               LIMIT ? OFFSET ?`
+            )
+            .all(...excludedKeys, remainingNeeded, remainingOffset)
+    ) as Array<Record<string, unknown>>;
+  } else {
+    unlinkedRows = (
+      hasGenre
+        ? db
+            .prepare(
+              `SELECT * FROM tvmaze_catalog
+               WHERE EXISTS (SELECT 1 FROM json_each(genres_json) WHERE value = ?)
+               ORDER BY weight DESC, COALESCE(rating, 0) DESC, release_year DESC, media_key ASC
+               LIMIT ? OFFSET ?`
+            )
+            .all(cleanGenre, remainingNeeded + linkedMatched.length, remainingOffset)
+        : db
+            .prepare(
+              `SELECT * FROM tvmaze_catalog
+               ORDER BY weight DESC, COALESCE(rating, 0) DESC, release_year DESC, media_key ASC
+               LIMIT ? OFFSET ?`
+            )
+            .all(remainingNeeded + linkedMatched.length, remainingOffset)
+    ) as Array<Record<string, unknown>>;
+  }
+
+  const unlinkedItems: CatalogItem[] = [];
+  for (const row of unlinkedRows) {
+    const formatted = formatTvMazeCatalogRow(row);
+    if (!linkedKeySet.has(formatted.mediaKey)) {
+      unlinkedItems.push(formatted);
+      if (unlinkedItems.length >= remainingNeeded) break;
+    }
+  }
+
+  return {
+    items: [...linkedSlice, ...unlinkedItems],
+    totalCount,
+  };
+}
+
 function getStoredTvMazeShows(limit = 72): CatalogItem[] {
   const rows = db
     .prepare(
@@ -3057,6 +3268,7 @@ async function startServer() {
         res.json({
           items: catalogCache.items,
           sources: catalogCache.sources,
+          totalTvCount: getStoredTvMazeCount(),
           cached: true,
         });
         return;
@@ -3067,6 +3279,7 @@ async function startServer() {
       res.json({
         items: fresh.items,
         sources: fresh.sources,
+        totalTvCount: getStoredTvMazeCount(),
         cached: false,
       });
     } catch (err) {
@@ -3074,6 +3287,42 @@ async function startServer() {
       res.status(502).json({
         error: 'Unable to fetch catalog from upstream movie and TV APIs. Please try again.',
       });
+    }
+  });
+
+  app.get('/api/tv/catalog', (req, res) => {
+    try {
+      const rawOffset = Number(req.query.offset ?? 0);
+      const rawLimit = Number(req.query.limit ?? 48);
+      const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
+      const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(120, Math.floor(rawLimit)) : 48;
+      const genre =
+        typeof req.query.genre === 'string'
+          ? sanitizeText(req.query.genre, 50) || 'all'
+          : 'all';
+      const rawSort = typeof req.query.sort === 'string' ? req.query.sort : 'featured';
+      const sort: 'featured' | 'year' | 'rating' | 'links' =
+        rawSort === 'year' || rawSort === 'rating' || rawSort === 'links'
+          ? rawSort
+          : 'featured';
+
+      const { items, totalCount } = queryStoredTvMazeShows({
+        offset,
+        limit,
+        genre,
+        sort,
+      });
+      const genres = getStoredTvMazeGenres();
+
+      res.json({
+        items,
+        totalCount,
+        genres,
+        hasMore: offset + items.length < totalCount,
+      });
+    } catch (err) {
+      console.error('TV catalog pagination error:', err);
+      res.status(500).json({ error: 'Unable to load TV shows from database.' });
     }
   });
 

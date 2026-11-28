@@ -153,6 +153,8 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_tvmaze_catalog_title_lower ON tvmaze_catalog(title_lower);
   CREATE INDEX IF NOT EXISTS idx_tvmaze_catalog_rank ON tvmaze_catalog(weight DESC, rating DESC);
+  CREATE INDEX IF NOT EXISTS idx_tvmaze_catalog_year ON tvmaze_catalog(release_year DESC, weight DESC);
+  CREATE INDEX IF NOT EXISTS idx_tvmaze_catalog_genre ON tvmaze_catalog(genre);
 
   CREATE TABLE IF NOT EXISTS tvmaze_sync_state (
     id TEXT PRIMARY KEY,
