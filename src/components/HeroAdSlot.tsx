@@ -23,12 +23,12 @@ export function HeroAdSlot({ ad, isAdmin, onConfigureAd }: HeroAdSlotProps) {
   // State 1: Configured Banner Image Ad
   if (safeImageUrl) {
     const bannerContent = (
-      <div className="relative h-48 sm:h-52 lg:h-[210px] w-full overflow-hidden bg-zinc-900 border border-zinc-800 group">
+      <div className="relative h-48 sm:h-52 lg:h-[210px] w-full overflow-hidden bg-zinc-950 border border-zinc-800 flex items-center justify-center group">
         <img
           src={safeImageUrl}
           alt={ad.title || 'Sponsored advertisement'}
           referrerPolicy="no-referrer"
-          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+          className="max-w-full max-h-full w-full h-full object-contain"
         />
 
         <div className="absolute top-2.5 left-2.5 px-2 py-0.5 text-[10px] font-mono uppercase tracking-widest bg-zinc-950/85 text-zinc-300 border border-zinc-700/80">

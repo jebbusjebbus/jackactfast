@@ -1594,7 +1594,7 @@ export function ModerationConsoleModal({
                   <p className="text-[11px] text-zinc-500 mt-1">
                     {selectedAdSlot === 'modal_320x100'
                       ? 'Recommended 500×100 https:// image.'
-                      : 'Recommended 16:9 or 1200×680 https:// image.'}
+                      : 'Any https:// image — automatically resizes to fit the top-right ad container.'}
                   </p>
                 </div>
 

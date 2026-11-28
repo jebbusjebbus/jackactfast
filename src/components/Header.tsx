@@ -37,7 +37,7 @@ export function Header({
   ];
 
   return (
-    <header className="sticky top-0 z-30 bg-zinc-950/95 backdrop-blur-sm border-b border-zinc-800">
+    <header className="sticky top-0 z-30 bg-zinc-950 border-b border-zinc-800">
       <div className="max-w-[1440px] mx-auto px-6 lg:px-10 h-16 flex items-center justify-between gap-8">
         {/* Zone 1: Compact logo mark + single text element wordmark */}
         <a

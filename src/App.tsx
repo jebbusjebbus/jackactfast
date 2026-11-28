@@ -1223,7 +1223,11 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
+    <div className="min-h-screen relative text-zinc-100 flex flex-col">
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 pointer-events-none site-tiled-backdrop"
+      />
       <Header
         siteTitle={siteBranding.siteTitle}
         siteLogoUrl={siteBranding.siteLogoUrl}
@@ -1238,9 +1242,9 @@ export default function App() {
         }}
       />
 
-      <main className="flex-1">
+      <main className="flex-1 relative z-10">
         {/* Hero Split-Screen Editorial Section */}
-        <section className="border-b border-zinc-800 bg-zinc-950">
+        <section className="border-b border-zinc-800/90 bg-transparent">
           <div className="max-w-[1440px] mx-auto px-6 lg:px-10 py-6 lg:py-8">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
               <div className="lg:col-span-7 flex flex-col justify-center">
@@ -1394,7 +1398,7 @@ export default function App() {
         <section
           id="catalog"
           ref={catalogSectionRef}
-          className="bg-zinc-900/40 border-b border-zinc-800 py-12 lg:py-16"
+          className="bg-zinc-900/20 border-b border-zinc-800/90 py-12 lg:py-16"
         >
           <div className="max-w-[1440px] mx-auto px-6 lg:px-10">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
@@ -1870,7 +1874,7 @@ export default function App() {
       </main>
 
       {/* Clean Minimal Footer */}
-      <footer className="border-t border-zinc-800 bg-zinc-900/50 py-8">
+      <footer className="relative z-10 border-t border-zinc-800/90 bg-zinc-950/75 py-8">
         <div className="max-w-[1440px] mx-auto px-6 lg:px-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-400">
           <div className="flex items-center gap-3">
             <span className="font-serif text-sm font-semibold text-zinc-100">
