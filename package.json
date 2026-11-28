@@ -24,6 +24,7 @@
     "mpegts.js": "^1.8.2",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
+    "video.js": "^8.24.2",
     "vite": "^8.3.0"
   },
   "devDependencies": {

@@ -32,3 +32,24 @@
     background-attachment: fixed;
   }
 }
+
+.video-js {
+  background-color: #000;
+  font-family: var(--font-sans);
+}
+
+.video-js .vjs-control-bar {
+  background-color: rgba(9, 9, 11, 0.88);
+}
+
+.video-js .vjs-play-progress,
+.video-js .vjs-volume-level {
+  background-color: #2563eb;
+}
+
+.video-js .vjs-big-play-button {
+  border-radius: 0;
+  border-color: #3f3f46;
+  background-color: rgba(9, 9, 11, 0.85);
+}
+

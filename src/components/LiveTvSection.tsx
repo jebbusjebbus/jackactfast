@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import Hls from 'hls.js';
+import videojs from 'video.js';
+import 'video.js/dist/video-js.css';
 import mpegts from 'mpegts.js';
 import {
   AlertCircle,
@@ -21,6 +22,8 @@ import {
   isRenderableLogoSrc,
 } from '../lib/validation';
 
+type VjsPlayer = ReturnType<typeof videojs>;
+
 interface LiveTvTileProps {
   channel: LiveTvChannelRecord;
   globalPlayNonce: number;
@@ -32,12 +35,16 @@ function LiveTvTile({
   globalPlayNonce,
   globalStopNonce,
 }: LiveTvTileProps) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const hlsRef = useRef<Hls | null>(null);
+  const vjsContainerRef = useRef<HTMLDivElement | null>(null);
+  const vjsPlayerRef = useRef<VjsPlayer | null>(null);
+  const tsVideoRef = useRef<HTMLVideoElement | null>(null);
   const mpegtsRef = useRef<mpegts.Player | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const isMutedRef = useRef(isMuted);
+  isMutedRef.current = isMuted;
+
   const [isLoading, setIsLoading] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -49,7 +56,7 @@ function LiveTvTile({
     ? detectLiveStreamKind(safeStreamUrl, channel.streamFormat)
     : 'hls';
 
-  // Respond to "Watch All (Muted)" button
+  // Respond to "Play Visible (Muted)" button
   useEffect(() => {
     if (globalPlayNonce > 0 && safeStreamUrl) {
       setIsMuted(true);
@@ -71,19 +78,25 @@ function LiveTvTile({
     setLogoError(false);
   }, [channel.logoUrl]);
 
+  // Initialize Video.js (HLS .m3u8) or mpegts.js (.ts) playback
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    const cleanupPlayer = () => {
-      if (hlsRef.current) {
+    const cleanupVjs = () => {
+      if (vjsPlayerRef.current) {
         try {
-          hlsRef.current.destroy();
+          if (!vjsPlayerRef.current.isDisposed()) {
+            vjsPlayerRef.current.dispose();
+          }
         } catch {
-          // Ignore teardown errors
+          // Ignore Video.js teardown errors
         }
-        hlsRef.current = null;
+        vjsPlayerRef.current = null;
       }
+      if (vjsContainerRef.current) {
+        vjsContainerRef.current.innerHTML = '';
+      }
+    };
+
+    const cleanupMpegts = () => {
       if (mpegtsRef.current) {
         try {
           mpegtsRef.current.pause();
@@ -91,45 +104,62 @@ function LiveTvTile({
           mpegtsRef.current.detachMediaElement();
           mpegtsRef.current.destroy();
         } catch {
-          // Ignore teardown errors
+          // Ignore MPEG-TS teardown errors
         }
         mpegtsRef.current = null;
       }
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
+      const video = tsVideoRef.current;
+      if (video) {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      }
     };
 
     if (!isPlaying || !safeStreamUrl) {
-      cleanupPlayer();
+      cleanupVjs();
+      cleanupMpegts();
       return;
     }
 
     let cancelled = false;
     setIsLoading(true);
     setErrorMessage(null);
-    video.muted = isMuted;
-
-    const handlePlaying = () => {
-      if (!cancelled) {
-        setIsLoading(false);
-        setErrorMessage(null);
-      }
-    };
-
-    const handleVideoError = () => {
-      if (!cancelled) {
-        setIsLoading(false);
-        setErrorMessage(
-          'Stream could not be decoded in this browser (offline, CORS blocked, or unsupported codec).'
-        );
-      }
-    };
-
-    video.addEventListener('playing', handlePlaying);
-    video.addEventListener('error', handleVideoError);
 
     if (detectedKind === 'mpegts') {
+      cleanupVjs();
+      const video = tsVideoRef.current;
+      if (!video) return;
+
+      video.muted = isMutedRef.current;
+
+      const handlePlaying = () => {
+        if (!cancelled) {
+          setIsLoading(false);
+          setErrorMessage(null);
+        }
+      };
+
+      const handleWaiting = () => {
+        if (!cancelled) {
+          setIsLoading(true);
+        }
+      };
+
+      const handleVideoError = () => {
+        if (!cancelled) {
+          setIsLoading(false);
+          setErrorMessage(
+            'Stream could not be decoded in this browser (offline, CORS blocked, or unsupported codec).'
+          );
+        }
+      };
+
+      video.addEventListener('playing', handlePlaying);
+      video.addEventListener('canplay', handlePlaying);
+      video.addEventListener('waiting', handleWaiting);
+      video.addEventListener('error', handleVideoError);
+
       if (mpegts.isSupported()) {
         try {
           const player = mpegts.createPlayer(
@@ -141,7 +171,15 @@ function LiveTvTile({
             },
             {
               enableWorker: false,
+              enableStashBuffer: true,
+              stashInitialSize: 512,
+              autoCleanupSourceBuffer: true,
+              autoCleanupMaxBackwardDuration: 20,
+              autoCleanupMinBackwardDuration: 10,
+              fixAudioTimestampGap: true,
               liveBufferLatencyChasing: true,
+              liveBufferLatencyMaxLatency: 4.5,
+              liveBufferLatencyMinRemain: 1.5,
             }
           );
           mpegtsRef.current = player;
@@ -156,7 +194,13 @@ function LiveTvTile({
           player.attachMediaElement(video);
           player.load();
           Promise.resolve(player.play()).catch(() => {
-            if (!cancelled) setIsLoading(false);
+            if (cancelled) return;
+            // Fallback to muted autoplay if unmuted autoplay was blocked
+            video.muted = true;
+            setIsMuted(true);
+            Promise.resolve(player.play()).catch(() => {
+              if (!cancelled) setIsLoading(false);
+            });
           });
         } catch {
           setIsLoading(false);
@@ -166,59 +210,133 @@ function LiveTvTile({
         setIsLoading(false);
         setErrorMessage('MPEG-TS playback is not supported in this browser.');
       }
-    } else if (Hls.isSupported()) {
-      const hls = new Hls({
-        enableWorker: true,
-        lowLatencyMode: true,
-      });
-      hlsRef.current = hls;
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        video.play().catch(() => {
-          if (!cancelled) setIsLoading(false);
-        });
-      });
-      hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal && !cancelled) {
-          setIsLoading(false);
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            setErrorMessage(
-              'Network or CORS error loading .m3u8 playlist.'
-            );
-          } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-            hls.recoverMediaError();
-          } else {
-            setErrorMessage('Unable to play this HLS (.m3u8) stream.');
-          }
-        }
-      });
-      hls.loadSource(safeStreamUrl);
-      hls.attachMedia(video);
-    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = safeStreamUrl;
-      video.play().catch(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-    } else {
-      setIsLoading(false);
-      setErrorMessage('HLS playback is not supported in this browser.');
+
+      return () => {
+        cancelled = true;
+        video.removeEventListener('playing', handlePlaying);
+        video.removeEventListener('canplay', handlePlaying);
+        video.removeEventListener('waiting', handleWaiting);
+        video.removeEventListener('error', handleVideoError);
+        cleanupMpegts();
+      };
     }
+
+    // HLS (.m3u8) playback via Video.js (with Video.js HTTP Streaming / VHS)
+    cleanupMpegts();
+    const container = vjsContainerRef.current;
+    if (!container) return;
+
+    container.innerHTML = '';
+    const videoEl = document.createElement('video-js');
+    videoEl.className = 'vjs-big-play-centered vjs-fill';
+    videoEl.setAttribute('playsinline', '');
+    container.appendChild(videoEl);
+
+    const player = videojs(
+      videoEl,
+      {
+        autoplay: true,
+        controls: true,
+        muted: isMutedRef.current,
+        playsinline: true,
+        liveui: true,
+        fill: true,
+        preload: 'auto',
+        html5: {
+          vhs: {
+            overrideNative: true,
+            smoothQualityChange: true,
+            handlePartialData: true,
+            allowSeeksWithinUnsafeLiveWindow: true,
+            useBandwidthFromLocalStorage: true,
+          },
+          nativeAudioTracks: false,
+          nativeVideoTracks: false,
+        },
+        sources: [
+          {
+            src: safeStreamUrl,
+            type: 'application/x-mpegURL',
+          },
+        ],
+      },
+      () => {
+        if (cancelled) return;
+        const playPromise = player.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            if (cancelled || player.isDisposed()) return;
+            player.muted(true);
+            setIsMuted(true);
+            Promise.resolve(player.play()).catch(() => {
+              if (!cancelled) setIsLoading(false);
+            });
+          });
+        }
+      }
+    );
+
+    vjsPlayerRef.current = player;
+
+    player.on('playing', () => {
+      if (!cancelled) {
+        setIsLoading(false);
+        setErrorMessage(null);
+      }
+    });
+
+    player.on('canplay', () => {
+      if (!cancelled) {
+        setIsLoading(false);
+      }
+    });
+
+    player.on('volumechange', () => {
+      if (!cancelled && !player.isDisposed()) {
+        setIsMuted(Boolean(player.muted()));
+      }
+    });
+
+    player.on('error', () => {
+      if (cancelled || player.isDisposed()) return;
+      const err = player.error();
+      setIsLoading(false);
+      if (err?.code === 2) {
+        setErrorMessage('Network or CORS error loading .m3u8 playlist.');
+      } else if (err?.code === 3 || err?.code === 4) {
+        setErrorMessage(
+          'Unable to decode this HLS (.m3u8) stream in the browser.'
+        );
+      } else {
+        setErrorMessage('Unable to play this HLS (.m3u8) stream.');
+      }
+    });
 
     return () => {
       cancelled = true;
-      video.removeEventListener('playing', handlePlaying);
-      video.removeEventListener('error', handleVideoError);
-      cleanupPlayer();
+      cleanupVjs();
     };
   }, [isPlaying, safeStreamUrl, detectedKind, reloadNonce]);
 
   useEffect(() => {
-    if (videoRef.current) {
-      videoRef.current.muted = isMuted;
+    if (vjsPlayerRef.current && !vjsPlayerRef.current.isDisposed()) {
+      vjsPlayerRef.current.muted(isMuted);
+    }
+    if (tsVideoRef.current) {
+      tsVideoRef.current.muted = isMuted;
     }
   }, [isMuted]);
 
   function handleFullscreen() {
-    const video = videoRef.current;
+    if (vjsPlayerRef.current && !vjsPlayerRef.current.isDisposed()) {
+      if (vjsPlayerRef.current.isFullscreen()) {
+        vjsPlayerRef.current.exitFullscreen();
+      } else {
+        vjsPlayerRef.current.requestFullscreen();
+      }
+      return;
+    }
+    const video = tsVideoRef.current;
     if (!video) return;
     if (typeof video.requestFullscreen === 'function') {
       video.requestFullscreen().catch(() => {
@@ -231,16 +349,24 @@ function LiveTvTile({
     <article className="bg-zinc-900 border border-zinc-800 flex flex-col overflow-hidden">
       {/* Embedded 16:9 Player Stage */}
       <div className="relative aspect-video bg-zinc-950 border-b border-zinc-800 overflow-hidden">
-        <video
-          ref={videoRef}
-          controls={isPlaying && !errorMessage}
-          playsInline
-          muted={isMuted}
-          className="w-full h-full object-contain bg-black"
-        />
+        {detectedKind === 'hls' ? (
+          <div
+            ref={vjsContainerRef}
+            data-vjs-player
+            className="w-full h-full bg-black"
+          />
+        ) : (
+          <video
+            ref={tsVideoRef}
+            controls={isPlaying && !errorMessage}
+            playsInline
+            muted={isMuted}
+            className="w-full h-full object-contain bg-black"
+          />
+        )}
 
         {!isPlaying && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center bg-zinc-950/90">
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-4 text-center bg-zinc-950/90">
             {safeLogoUrl && !logoError ? (
               <img
                 src={safeLogoUrl}
@@ -270,7 +396,7 @@ function LiveTvTile({
         )}
 
         {isPlaying && isLoading && !errorMessage && (
-          <div className="absolute inset-0 pointer-events-none flex items-center justify-center bg-black/50">
+          <div className="absolute inset-0 z-10 pointer-events-none flex items-center justify-center bg-black/50">
             <span className="px-3 py-1.5 text-xs font-mono bg-zinc-950/90 border border-zinc-700 text-zinc-200">
               Connecting {detectedKind === 'mpegts' ? '.ts' : '.m3u8'} stream...
             </span>
@@ -278,7 +404,7 @@ function LiveTvTile({
         )}
 
         {isPlaying && errorMessage && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center bg-zinc-950/95">
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center p-4 text-center bg-zinc-950/95">
             <AlertCircle className="w-5 h-5 text-amber-400 mb-2" aria-hidden="true" />
             <p className="text-xs text-zinc-300 max-w-xs leading-relaxed">
               {errorMessage}
@@ -321,7 +447,7 @@ function LiveTvTile({
             <span className="truncate">{channel.category || 'General'}</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono uppercase text-[11px] text-zinc-300">
-              {detectedKind === 'mpegts' ? 'MPEG-TS' : 'HLS'}
+              {detectedKind === 'mpegts' ? 'MPEG-TS' : 'HLS · Video.js'}
             </span>
           </div>
         </div>
@@ -441,7 +567,7 @@ export function LiveTvSection({
           <span className="font-mono tabular-nums text-zinc-200">
             {channels.length}
           </span>{' '}
-          live channels · Supports HLS (.m3u8) &amp; MPEG-TS (.ts)
+          live channels · Powered by Video.js (.m3u8) &amp; MPEG-TS (.ts)
         </p>
 
         <div className="flex flex-wrap items-center gap-2">
