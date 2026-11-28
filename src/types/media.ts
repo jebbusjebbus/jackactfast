@@ -193,4 +193,20 @@ export interface TvMazeSyncStatus {
   lastError: string | null;
 }
 
+export interface TmdbSyncStatus {
+  tmdbConfigured: boolean;
+  totalSyncedMovies: number;
+  mode: 'popular' | 'year';
+  currentYear: number;
+  nextPage: number;
+  completed: boolean;
+  lastSyncedAt: number;
+  syncing: boolean;
+  activeYear: number | null;
+  activePage: number | null;
+  pagesProcessedThisRun: number;
+  moviesAddedThisRun: number;
+  lastError: string | null;
+}
+
 

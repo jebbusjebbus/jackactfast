@@ -22,6 +22,7 @@ import type {
   MemberProfileRecord,
   MemberRole,
   ReportReason,
+  TmdbSyncStatus,
   TvMazeSyncStatus,
   VerificationStatus,
 } from '../types/media';
@@ -33,17 +34,21 @@ import {
   REPORT_REASON_LABELS,
 } from '../lib/validation';
 import {
+  fetchTmdbSyncStatus,
   fetchTvMazeSyncStatus,
   formatSeasonEpisodeTag,
+  importTmdbUrls,
   importTvMazeUrls,
   MEMBER_ROLE_LABELS,
+  startTmdbSync,
   startTvMazeSync,
+  stopTmdbSync,
   stopTvMazeSync,
 } from '../lib/communityStore';
 
 interface ModerationConsoleModalProps {
   isOpen: boolean;
-  initialTab?: 'queue' | 'reports' | 'members' | 'policy' | 'ad' | 'tvmaze';
+  initialTab?: 'queue' | 'reports' | 'members' | 'policy' | 'ad' | 'tvmaze' | 'tmdb';
   initialAdSlot?: AdSlotId;
   authToken?: string | null;
   currentUserId: string;
@@ -104,7 +109,7 @@ export function ModerationConsoleModal({
   onSaveAdSlot,
 }: ModerationConsoleModalProps) {
   const [activeTab, setActiveTab] = useState<
-    'queue' | 'reports' | 'members' | 'policy' | 'ad' | 'tvmaze'
+    'queue' | 'reports' | 'members' | 'policy' | 'ad' | 'tvmaze' | 'tmdb'
   >(initialTab);
   const [statusFilter, setStatusFilter] = useState<VerificationStatus | 'all'>(
     'pending'
@@ -140,12 +145,19 @@ export function ModerationConsoleModal({
   const [tvMazeBusy, setTvMazeBusy] = useState(false);
   const [tvMazeNote, setTvMazeNote] = useState<string | null>(null);
 
+  // TMDB Movie Sync & URL Import state
+  const [tmdbStatus, setTmdbStatus] = useState<TmdbSyncStatus | null>(null);
+  const [tmdbUrlsInput, setTmdbUrlsInput] = useState('');
+  const [tmdbBusy, setTmdbBusy] = useState(false);
+  const [tmdbNote, setTmdbNote] = useState<string | null>(null);
+
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
       setSelectedAdSlot(initialAdSlot);
       setError(null);
       setTvMazeNote(null);
+      setTmdbNote(null);
     }
   }, [isOpen, initialTab, initialAdSlot]);
 
@@ -173,6 +185,27 @@ export function ModerationConsoleModal({
       try {
         const st = await fetchTvMazeSyncStatus(authToken);
         if (!cancelled) setTvMazeStatus(st);
+      } catch {
+        // Ignore transient status poll failures
+      }
+    };
+    loadStatus();
+    const timer = setInterval(loadStatus, 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [isOpen, authToken, currentRole, activeTab]);
+
+  useEffect(() => {
+    if (!isOpen || !authToken || currentRole !== 'admin' || activeTab !== 'tmdb') {
+      return;
+    }
+    let cancelled = false;
+    const loadStatus = async () => {
+      try {
+        const st = await fetchTmdbSyncStatus(authToken);
+        if (!cancelled) setTmdbStatus(st);
       } catch {
         // Ignore transient status poll failures
       }
@@ -500,6 +533,20 @@ export function ModerationConsoleModal({
                     }`}
                   >
                     TVMaze Sync
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('tmdb');
+                      setError(null);
+                    }}
+                    className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      activeTab === 'tmdb'
+                        ? 'bg-zinc-800 text-zinc-50'
+                        : 'text-zinc-400 hover:text-zinc-100'
+                    }`}
+                  >
+                    TMDB Movies
                   </button>
                 </>
               )}
@@ -1422,6 +1469,282 @@ export function ModerationConsoleModal({
                     className="px-4 py-2 text-xs font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50 cursor-pointer"
                   >
                     {tvMazeBusy ? 'Importing...' : 'Import TVMaze URLs'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Tab 7: TMDB Movie Database Sync & Batch URL Import */}
+          {isAdmin && activeTab === 'tmdb' && (
+            <div className="space-y-6">
+              <div className="border border-zinc-800 bg-zinc-950 p-4 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <h3 className="text-sm font-semibold text-zinc-100">
+                      TMDB Full Movie Database Sync
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-1 max-w-xl leading-relaxed">
+                      Sync movies from The Movie Database (TMDB) directly into your local SQLite database so every film is browsable and searchable even without links yet. Use Popular Sync (top 10,000 films) or Year-by-Year Sync (2026 down to 1900) for the full archive.
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-mono text-2xl font-semibold text-zinc-50 tabular-nums">
+                      {tmdbStatus
+                        ? tmdbStatus.totalSyncedMovies.toLocaleString()
+                        : '—'}
+                    </p>
+                    <p className="text-[11px] text-zinc-400">movies stored</p>
+                  </div>
+                </div>
+
+                {tmdbStatus && !tmdbStatus.tmdbConfigured && (
+                  <div className="p-3.5 text-xs text-amber-200 bg-amber-950/40 border border-amber-800/70 space-y-1.5">
+                    <p className="font-semibold text-amber-100">
+                      TMDB API Key Required in Server Environment
+                    </p>
+                    <p className="leading-relaxed text-amber-200/90">
+                      Add <span className="font-mono text-amber-100">TMDB_API_KEY=your_key_here</span> to your <span className="font-mono text-amber-100">.env</span> file on the Raspberry Pi (or AI Studio Secrets) and restart the server (<span className="font-mono text-amber-100">sudo systemctl restart cinearchive</span>) to enable TMDB movie syncing.
+                    </p>
+                  </div>
+                )}
+
+                {tmdbStatus && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-zinc-800 text-xs">
+                    <div>
+                      <p className="text-zinc-500">Status</p>
+                      <p className="font-mono text-zinc-200 mt-0.5">
+                        {tmdbStatus.syncing
+                          ? tmdbStatus.activeYear
+                            ? `Syncing ${tmdbStatus.activeYear} (p.${tmdbStatus.activePage ?? 1})`
+                            : `Syncing page ${tmdbStatus.activePage ?? tmdbStatus.nextPage}...`
+                          : tmdbStatus.completed
+                            ? 'Sync completed'
+                            : 'Idle'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-zinc-500">Mode / Position</p>
+                      <p className="font-mono text-zinc-200 mt-0.5 tabular-nums">
+                        {tmdbStatus.mode === 'year'
+                          ? `${tmdbStatus.currentYear} · p.${tmdbStatus.nextPage}`
+                          : `Popular · p.${tmdbStatus.nextPage}`}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-zinc-500">This Run</p>
+                      <p className="font-mono text-zinc-200 mt-0.5 tabular-nums">
+                        +{tmdbStatus.moviesAddedThisRun.toLocaleString()} ({tmdbStatus.pagesProcessedThisRun} pages)
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-zinc-500">Last Sync</p>
+                      <p className="font-mono text-zinc-200 mt-0.5">
+                        {tmdbStatus.lastSyncedAt > 0
+                          ? new Date(tmdbStatus.lastSyncedAt).toLocaleTimeString()
+                          : 'Never'}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {tmdbStatus?.lastError && (
+                  <p className="text-xs text-red-300 bg-red-950/50 border border-red-900 p-2.5">
+                    {tmdbStatus.lastError}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  {tmdbStatus?.syncing ? (
+                    <button
+                      type="button"
+                      disabled={tmdbBusy || !authToken}
+                      onClick={async () => {
+                        if (!authToken) return;
+                        setTmdbBusy(true);
+                        setError(null);
+                        try {
+                          const st = await stopTmdbSync(authToken);
+                          setTmdbStatus(st);
+                          onCatalogRefresh?.();
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'Unable to stop TMDB sync.');
+                        } finally {
+                          setTmdbBusy(false);
+                        }
+                      }}
+                      className="px-4 py-2 text-xs font-medium bg-red-700 text-white hover:bg-red-600 disabled:opacity-50 cursor-pointer"
+                    >
+                      Stop Background Sync
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={tmdbBusy || !authToken || !tmdbStatus?.tmdbConfigured}
+                        onClick={async () => {
+                          if (!authToken) return;
+                          setTmdbBusy(true);
+                          setError(null);
+                          setTmdbNote(null);
+                          try {
+                            const st = await startTmdbSync(authToken, {
+                              mode: 'popular',
+                              reset: tmdbStatus?.mode !== 'popular',
+                            });
+                            setTmdbStatus(st);
+                            setTmdbNote('Syncing top 10,000 popular TMDB movies (~20/page)...');
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Unable to start TMDB sync.');
+                          } finally {
+                            setTmdbBusy(false);
+                          }
+                        }}
+                        className="px-4 py-2 text-xs font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50 cursor-pointer"
+                      >
+                        Sync Popular Movies (Up to 10,000)
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={tmdbBusy || !authToken || !tmdbStatus?.tmdbConfigured}
+                        onClick={async () => {
+                          if (!authToken) return;
+                          setTmdbBusy(true);
+                          setError(null);
+                          setTmdbNote(null);
+                          try {
+                            const st = await startTmdbSync(authToken, {
+                              mode: 'year',
+                            });
+                            setTmdbStatus(st);
+                            setTmdbNote('Syncing full TMDB movie archive year-by-year (2026 down to 1900)...');
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Unable to start full year-by-year sync.');
+                          } finally {
+                            setTmdbBusy(false);
+                          }
+                        }}
+                        className="px-4 py-2 text-xs font-medium bg-zinc-900 border border-zinc-700 text-zinc-100 hover:border-zinc-400 disabled:opacity-50 cursor-pointer"
+                      >
+                        Sync All Movies by Year (2026 → 1900)
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={tmdbBusy || !authToken || !tmdbStatus?.tmdbConfigured}
+                        onClick={async () => {
+                          if (!authToken) return;
+                          setTmdbBusy(true);
+                          setError(null);
+                          setTmdbNote(null);
+                          try {
+                            const st = await startTmdbSync(authToken, {
+                              mode: tmdbStatus?.mode ?? 'popular',
+                              maxPages: 50,
+                            });
+                            setTmdbStatus(st);
+                            setTmdbNote('Syncing next 50 TMDB pages (~1,000 movies)...');
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Unable to start batch sync.');
+                          } finally {
+                            setTmdbBusy(false);
+                          }
+                        }}
+                        className="px-4 py-2 text-xs font-medium bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-zinc-400 disabled:opacity-50 cursor-pointer"
+                      >
+                        Sync Next 50 Pages (~1,000)
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={tmdbBusy || !authToken || !tmdbStatus?.tmdbConfigured}
+                        onClick={async () => {
+                          if (!authToken) return;
+                          setTmdbBusy(true);
+                          setError(null);
+                          try {
+                            const st = await startTmdbSync(authToken, {
+                              mode: tmdbStatus?.mode ?? 'popular',
+                              maxPages: 50,
+                              reset: true,
+                            });
+                            setTmdbStatus(st);
+                            setTmdbNote('Restarted TMDB movie sync from page 1.');
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Unable to restart TMDB sync.');
+                          } finally {
+                            setTmdbBusy(false);
+                          }
+                        }}
+                        className="px-3 py-2 text-xs font-medium border border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-600 disabled:opacity-50 cursor-pointer"
+                      >
+                        Restart
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="border border-zinc-800 bg-zinc-950 p-4 space-y-3">
+                <div>
+                  <label className="block text-sm font-semibold text-zinc-100">
+                    Batch Import TMDB Movie URLs or IDs
+                  </label>
+                  <p className="text-xs text-zinc-400 mt-1">
+                    Paste one or more TMDB movie URLs (e.g.{' '}
+                    <span className="font-mono text-zinc-300">
+                      https://www.themoviedb.org/movie/550-fight-club
+                    </span>
+                    ) or numeric TMDB movie IDs separated by new lines.
+                  </p>
+                </div>
+
+                <textarea
+                  rows={5}
+                  value={tmdbUrlsInput}
+                  onChange={(e) => setTmdbUrlsInput(e.target.value)}
+                  placeholder={`https://www.themoviedb.org/movie/550-fight-club\nhttps://www.themoviedb.org/movie/27205-inception\n157336`}
+                  className="w-full px-3 py-2.5 text-xs font-mono bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                />
+
+                {tmdbNote && (
+                  <p className="text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-800/70 p-2.5">
+                    {tmdbNote}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    disabled={
+                      tmdbBusy ||
+                      !authToken ||
+                      !tmdbUrlsInput.trim() ||
+                      !tmdbStatus?.tmdbConfigured
+                    }
+                    onClick={async () => {
+                      if (!authToken || !tmdbUrlsInput.trim()) return;
+                      setTmdbBusy(true);
+                      setError(null);
+                      setTmdbNote(null);
+                      try {
+                        const res = await importTmdbUrls(authToken, tmdbUrlsInput);
+                        setTmdbStatus(res.status);
+                        setTmdbUrlsInput('');
+                        setTmdbNote(
+                          `Imported ${res.imported.toLocaleString()} TMDB movie${res.imported === 1 ? '' : 's'}${res.failed > 0 ? ` (${res.failed} failed/invalid)` : ''}.`
+                        );
+                        onCatalogRefresh?.();
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : 'Unable to import TMDB URLs.');
+                      } finally {
+                        setTmdbBusy(false);
+                      }
+                    }}
+                    className="px-4 py-2 text-xs font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50 cursor-pointer"
+                  >
+                    {tmdbBusy ? 'Importing...' : 'Import TMDB Movies'}
                   </button>
                 </div>
               </div>

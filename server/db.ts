@@ -165,6 +165,42 @@ db.exec(`
 
   INSERT OR IGNORE INTO tvmaze_sync_state (id, next_page, completed, last_synced_at)
   VALUES ('global', 0, 0, 0);
+
+  CREATE TABLE IF NOT EXISTS tmdb_movie_catalog (
+    media_key TEXT PRIMARY KEY,
+    external_id TEXT NOT NULL,
+    tmdb_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    title_lower TEXT NOT NULL,
+    release_year INTEGER NOT NULL,
+    genre TEXT NOT NULL,
+    genres_json TEXT NOT NULL,
+    rating REAL DEFAULT NULL,
+    runtime_minutes INTEGER DEFAULT NULL,
+    creator_or_network TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    poster_url TEXT NOT NULL DEFAULT '',
+    external_url TEXT NOT NULL DEFAULT '',
+    popularity REAL NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_tmdb_movie_title_lower ON tmdb_movie_catalog(title_lower);
+  CREATE INDEX IF NOT EXISTS idx_tmdb_movie_rank ON tmdb_movie_catalog(popularity DESC, rating DESC);
+  CREATE INDEX IF NOT EXISTS idx_tmdb_movie_year ON tmdb_movie_catalog(release_year DESC, popularity DESC);
+  CREATE INDEX IF NOT EXISTS idx_tmdb_movie_genre ON tmdb_movie_catalog(genre);
+
+  CREATE TABLE IF NOT EXISTS tmdb_sync_state (
+    id TEXT PRIMARY KEY,
+    mode TEXT NOT NULL DEFAULT 'popular',
+    current_year INTEGER NOT NULL DEFAULT 2026,
+    next_page INTEGER NOT NULL DEFAULT 1,
+    completed INTEGER NOT NULL DEFAULT 0,
+    last_synced_at INTEGER NOT NULL DEFAULT 0
+  );
+
+  INSERT OR IGNORE INTO tmdb_sync_state (id, mode, current_year, next_page, completed, last_synced_at)
+  VALUES ('global', 'popular', 2026, 1, 0, 0);
 `);
 
 // Safe schema migration for pre-existing SQLite databases

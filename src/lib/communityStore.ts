@@ -15,6 +15,7 @@ import type {
   SubmittedTitleRecord,
   CountdownShowFilter,
   CountdownSourceFilter,
+  TmdbSyncStatus,
   TvCountdownItem,
   TvMazeSyncStatus,
   TvSeasonGroup,
@@ -237,6 +238,34 @@ export async function fetchTvCatalogPage(options: {
     genres: string[];
     hasMore: boolean;
   }>(`/api/tv/catalog?${params.toString()}`);
+}
+
+export async function fetchMovieCatalogPage(options: {
+  offset?: number;
+  limit?: number;
+  genre?: string;
+  sort?: 'featured' | 'year' | 'rating' | 'links';
+}): Promise<{
+  items: CatalogItem[];
+  totalCount: number;
+  genres: string[];
+  hasMore: boolean;
+}> {
+  const params = new URLSearchParams();
+  params.set('offset', String(options.offset ?? 0));
+  params.set('limit', String(options.limit ?? 48));
+  if (options.genre && options.genre !== 'all') {
+    params.set('genre', options.genre);
+  }
+  if (options.sort) {
+    params.set('sort', options.sort);
+  }
+  return apiRequest<{
+    items: CatalogItem[];
+    totalCount: number;
+    genres: string[];
+    hasMore: boolean;
+  }>(`/api/movie/catalog?${params.toString()}`);
 }
 
 export async function searchTitleDatabase(
@@ -522,6 +551,63 @@ export async function importTvMazeUrls(
     failed: number;
     status: TvMazeSyncStatus;
   }>('/api/admin/tvmaze/import-urls', {
+    method: 'POST',
+    token,
+    body: { input },
+  });
+}
+
+export async function fetchTmdbSyncStatus(
+  token: string
+): Promise<TmdbSyncStatus> {
+  const res = await apiRequest<{ status: TmdbSyncStatus }>(
+    '/api/admin/tmdb/status',
+    { token }
+  );
+  return res.status;
+}
+
+export async function startTmdbSync(
+  token: string,
+  options?: { mode?: 'popular' | 'year'; maxPages?: number; reset?: boolean }
+): Promise<TmdbSyncStatus> {
+  const res = await apiRequest<{ status: TmdbSyncStatus }>(
+    '/api/admin/tmdb/sync',
+    {
+      method: 'POST',
+      token,
+      body: options ?? {},
+    }
+  );
+  return res.status;
+}
+
+export async function stopTmdbSync(
+  token: string
+): Promise<TmdbSyncStatus> {
+  const res = await apiRequest<{ status: TmdbSyncStatus }>(
+    '/api/admin/tmdb/stop',
+    {
+      method: 'POST',
+      token,
+    }
+  );
+  return res.status;
+}
+
+export async function importTmdbUrls(
+  token: string,
+  input: string
+): Promise<{
+  imported: number;
+  failed: number;
+  status: TmdbSyncStatus;
+}> {
+  return apiRequest<{
+    imported: number;
+    failed: number;
+    status: TmdbSyncStatus;
+  }>('/api/admin/tmdb/import-urls', {
     method: 'POST',
     token,
     body: { input },

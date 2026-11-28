@@ -191,28 +191,122 @@ function isTmdbConfigured(): boolean {
   return getTmdbCredential() !== null;
 }
 
-async function tmdbFetch<T>(pathWithQuery: string): Promise<T> {
+function tmdbSingleHttpsGet(
+  targetUrl: string,
+  headers: Record<string, string>,
+  timeoutMs: number,
+  family: 4 | undefined
+): Promise<{ status: number; retryAfterSec: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    let parsed: URL;
+    try {
+      parsed = new URL(targetUrl);
+    } catch {
+      reject(new Error('Invalid TMDB URL.'));
+      return;
+    }
+
+    if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== 'api.themoviedb.org') {
+      reject(new Error('Blocked non-TMDB upstream URL.'));
+      return;
+    }
+
+    const req = https.get(
+      parsed,
+      {
+        family,
+        timeout: timeoutMs,
+        headers: {
+          ...headers,
+          Accept: 'application/json',
+          'User-Agent': 'CineArchive/1.0 (+https://github.com/jebbusjebbus/jackactfast)',
+          Connection: 'close',
+        },
+      },
+      (res) => {
+        const status = res.statusCode ?? 0;
+        const rawRetry = Number(res.headers['retry-after'] ?? 0);
+        const retryAfterSec =
+          Number.isFinite(rawRetry) && rawRetry > 0 ? Math.min(30, rawRetry) : 0;
+
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+        const maxBytes = 8 * 1024 * 1024;
+        res.on('data', (chunk: Buffer) => {
+          totalBytes += chunk.length;
+          if (totalBytes > maxBytes) {
+            req.destroy(new Error('TMDB response exceeded maximum size.'));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        res.on('end', () => {
+          resolve({
+            status,
+            retryAfterSec,
+            body: Buffer.concat(chunks).toString('utf8'),
+          });
+        });
+        res.on('error', (err) => reject(err));
+      }
+    );
+
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error(`TMDB request timed out after ${Math.round(timeoutMs / 1000)}s`));
+    });
+    req.on('error', (err) => reject(err));
+  });
+}
+
+async function tmdbFetchRaw<T>(
+  pathWithQuery: string,
+  timeoutMs = 15000
+): Promise<{ status: number; retryAfterSec: number; data: T | null }> {
   const cred = getTmdbCredential();
   if (!cred) {
     throw new Error('TMDB API key is not configured.');
   }
 
   const url = new URL(`https://api.themoviedb.org/3${pathWithQuery}`);
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = {};
   if (cred.type === 'bearer') {
     headers.Authorization = `Bearer ${cred.value}`;
   } else {
     url.searchParams.set('api_key', cred.value);
   }
 
-  const res = await fetch(url.toString(), {
-    signal: AbortSignal.timeout(8000),
-    headers,
-  });
-  if (!res.ok) {
+  let result: { status: number; retryAfterSec: number; body: string };
+  try {
+    result = await tmdbSingleHttpsGet(url.toString(), headers, timeoutMs, 4);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    if (code === 'ENETUNREACH' || code === 'EADDRNOTAVAIL') {
+      result = await tmdbSingleHttpsGet(url.toString(), headers, timeoutMs, undefined);
+    } else {
+      const detail = code ? `${code}: ${(err as Error).message}` : (err as Error)?.message || 'Network error';
+      throw new Error(`TMDB connection failed (${detail})`);
+    }
+  }
+
+  if (result.status === 404 || result.status === 429) {
+    return { status: result.status, retryAfterSec: result.retryAfterSec, data: null };
+  }
+  if (result.status < 200 || result.status >= 300) {
+    throw new Error(`TMDB API returned HTTP ${result.status}`);
+  }
+  return {
+    status: result.status,
+    retryAfterSec: 0,
+    data: JSON.parse(result.body) as T,
+  };
+}
+
+async function tmdbFetch<T>(pathWithQuery: string): Promise<T> {
+  const res = await tmdbFetchRaw<T>(pathWithQuery, 10000);
+  if (res.status < 200 || res.status >= 300 || res.data === null) {
     throw new Error(`TMDB API returned ${res.status}`);
   }
-  return (await res.json()) as T;
+  return res.data;
 }
 
 function formatTmdbPoster(posterPath: unknown): string {
@@ -484,6 +578,611 @@ async function fetchTmdbTvEpisodes(tmdbNumericId: string): Promise<TvSeasonGroup
   }
 
   return groups.sort((a, b) => a.seasonNumber - b.seasonNumber);
+}
+
+interface TmdbDiscoverMovie {
+  id?: number;
+  title?: string;
+  original_title?: string;
+  release_date?: string;
+  genre_ids?: number[];
+  overview?: string;
+  poster_path?: string | null;
+  vote_average?: number;
+  popularity?: number;
+}
+
+function formatTmdbMovieCatalogRow(row: Record<string, unknown>): CatalogItem {
+  let genres: string[] = ['Feature Film'];
+  if (typeof row.genres_json === 'string') {
+    try {
+      const parsed = JSON.parse(row.genres_json) as unknown;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        genres = parsed.filter((g): g is string => typeof g === 'string' && g.length > 0);
+      }
+    } catch {
+      // Fallback to single genre
+    }
+  }
+  const genre = String(row.genre || genres[0] || 'Feature Film');
+  return {
+    mediaKey: String(row.media_key),
+    externalId: String(row.external_id),
+    sourceApi: 'tmdb',
+    mediaType: 'movie',
+    title: String(row.title),
+    releaseYear: Number(row.release_year || 2024),
+    genre,
+    genres: genres.length > 0 ? genres : [genre],
+    rating: typeof row.rating === 'number' ? row.rating : null,
+    runtimeMinutes: typeof row.runtime_minutes === 'number' ? row.runtime_minutes : null,
+    creatorOrNetwork: String(row.creator_or_network || 'Cinema Release'),
+    description: String(row.description || ''),
+    posterUrl: String(row.poster_url || ''),
+    externalUrl: String(row.external_url || ''),
+    previewUrl: '',
+  };
+}
+
+function upsertTmdbCatalogItems(
+  entries: Array<{ item: CatalogItem; tmdbId: number; popularity: number }>
+): number {
+  if (entries.length === 0) return 0;
+  const now = Date.now();
+  const stmt = db.prepare(`
+    INSERT INTO tmdb_movie_catalog (
+      media_key, external_id, tmdb_id, title, title_lower, release_year, genre, genres_json,
+      rating, runtime_minutes, creator_or_network, description, poster_url, external_url,
+      popularity, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(media_key) DO UPDATE SET
+      title = excluded.title,
+      title_lower = excluded.title_lower,
+      release_year = excluded.release_year,
+      genre = excluded.genre,
+      genres_json = excluded.genres_json,
+      rating = excluded.rating,
+      runtime_minutes = COALESCE(excluded.runtime_minutes, tmdb_movie_catalog.runtime_minutes),
+      creator_or_network = CASE
+        WHEN excluded.creator_or_network != '' THEN excluded.creator_or_network
+        ELSE tmdb_movie_catalog.creator_or_network
+      END,
+      description = excluded.description,
+      poster_url = excluded.poster_url,
+      external_url = excluded.external_url,
+      popularity = CASE
+        WHEN excluded.popularity > 0 THEN excluded.popularity
+        ELSE tmdb_movie_catalog.popularity
+      END,
+      updated_at = excluded.updated_at
+  `);
+
+  let count = 0;
+  withImmediateTransaction(() => {
+    for (const { item, tmdbId, popularity } of entries) {
+      stmt.run(
+        item.mediaKey,
+        item.externalId,
+        tmdbId,
+        item.title,
+        item.title.toLowerCase(),
+        item.releaseYear,
+        item.genre,
+        JSON.stringify(item.genres),
+        item.rating,
+        item.runtimeMinutes,
+        item.creatorOrNetwork,
+        item.description,
+        item.posterUrl,
+        item.externalUrl,
+        popularity,
+        now
+      );
+      count++;
+    }
+  });
+  return count;
+}
+
+function normalizeTmdbDiscoverMovies(
+  rawMovies: TmdbDiscoverMovie[]
+): Array<{ item: CatalogItem; tmdbId: number; popularity: number }> {
+  const out: Array<{ item: CatalogItem; tmdbId: number; popularity: number }> = [];
+  for (const r of rawMovies) {
+    const tmdbId = Number(r?.id);
+    if (!Number.isInteger(tmdbId) || tmdbId <= 0) continue;
+    const title =
+      typeof r.title === 'string' && r.title.trim()
+        ? r.title.trim()
+        : typeof r.original_title === 'string'
+          ? r.original_title.trim()
+          : '';
+    if (!title) continue;
+
+    const releaseYear = parseYear(
+      typeof r.release_date === 'string' ? r.release_date : ''
+    );
+    const genreIds = Array.isArray(r.genre_ids) ? r.genre_ids : [];
+    const genres = genreIds
+      .map((gid) => TMDB_GENRE_MAP[Number(gid)])
+      .filter((g): g is string => Boolean(g));
+    const finalGenres =
+      genres.length > 0 ? genres.slice(0, 3) : ['Feature Film'];
+
+    const overview = typeof r.overview === 'string' ? stripHtml(r.overview) : '';
+    const posterUrl = formatTmdbPoster(r.poster_path);
+    const rating =
+      typeof r.vote_average === 'number' && r.vote_average > 0
+        ? Math.round(r.vote_average * 10) / 10
+        : null;
+    const popularity =
+      typeof r.popularity === 'number' && Number.isFinite(r.popularity)
+        ? Math.round(r.popularity * 100) / 100
+        : 0;
+    const externalId = `movie_${tmdbId}`;
+
+    out.push({
+      tmdbId,
+      popularity,
+      item: {
+        mediaKey: `tmdb_${externalId}`,
+        externalId,
+        sourceApi: 'tmdb',
+        mediaType: 'movie',
+        title,
+        releaseYear,
+        genre: finalGenres[0],
+        genres: finalGenres,
+        rating,
+        runtimeMinutes: null,
+        creatorOrNetwork: 'Cinema Release',
+        description: overview || `${title} (${releaseYear}).`,
+        posterUrl,
+        externalUrl: `https://www.themoviedb.org/movie/${tmdbId}`,
+        previewUrl: '',
+      },
+    });
+  }
+  return out;
+}
+
+function getStoredTmdbMovieCount(): number {
+  const row = db
+    .prepare('SELECT COUNT(*) AS cnt FROM tmdb_movie_catalog')
+    .get() as { cnt: number } | undefined;
+  return Number(row?.cnt ?? 0);
+}
+
+let cachedTmdbGenres: { genres: string[]; computedAt: number; count: number } | null =
+  null;
+
+function getStoredTmdbMovieGenres(): string[] {
+  const currentCount = getStoredTmdbMovieCount();
+  if (
+    cachedTmdbGenres &&
+    cachedTmdbGenres.count === currentCount &&
+    Date.now() - cachedTmdbGenres.computedAt < 5 * 60 * 1000
+  ) {
+    return cachedTmdbGenres.genres;
+  }
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT j.value AS genre
+       FROM tmdb_movie_catalog, json_each(tmdb_movie_catalog.genres_json) AS j
+       WHERE j.value != ''
+       ORDER BY j.value ASC`
+    )
+    .all() as Array<{ genre: string }>;
+  const genres = rows.map((r) => String(r.genre)).filter(Boolean);
+  cachedTmdbGenres = { genres, computedAt: Date.now(), count: currentCount };
+  return genres;
+}
+
+function queryStoredTmdbMovies(options: {
+  offset: number;
+  limit: number;
+  genre: string;
+  sort: 'featured' | 'year' | 'rating' | 'links';
+}): { items: CatalogItem[]; totalCount: number } {
+  const offset = Math.max(0, Math.floor(options.offset));
+  const limit = Math.min(120, Math.max(1, Math.floor(options.limit)));
+  const cleanGenre = options.genre.trim();
+  const hasGenre = cleanGenre !== '' && cleanGenre !== 'all';
+
+  const countRow = (
+    hasGenre
+      ? db
+          .prepare(
+            `SELECT COUNT(*) AS cnt FROM tmdb_movie_catalog
+             WHERE EXISTS (SELECT 1 FROM json_each(genres_json) WHERE value = ?)`
+          )
+          .get(cleanGenre)
+      : db.prepare('SELECT COUNT(*) AS cnt FROM tmdb_movie_catalog').get()
+  ) as { cnt: number };
+  const totalCount = Number(countRow?.cnt ?? 0);
+
+  if (totalCount === 0 || offset >= totalCount) {
+    return { items: [], totalCount };
+  }
+
+  if (options.sort === 'year' || options.sort === 'rating') {
+    const orderClause =
+      options.sort === 'year'
+        ? 'ORDER BY release_year DESC, popularity DESC, COALESCE(rating, 0) DESC, media_key ASC'
+        : 'ORDER BY COALESCE(rating, -1) DESC, popularity DESC, release_year DESC, media_key ASC';
+    const rows = (
+      hasGenre
+        ? db
+            .prepare(
+              `SELECT * FROM tmdb_movie_catalog
+               WHERE EXISTS (SELECT 1 FROM json_each(genres_json) WHERE value = ?)
+               ${orderClause}
+               LIMIT ? OFFSET ?`
+            )
+            .all(cleanGenre, limit, offset)
+        : db
+            .prepare(
+              `SELECT * FROM tmdb_movie_catalog
+               ${orderClause}
+               LIMIT ? OFFSET ?`
+            )
+            .all(limit, offset)
+    ) as Array<Record<string, unknown>>;
+    return { items: rows.map(formatTmdbMovieCatalogRow), totalCount };
+  }
+
+  const linkStatsRows = db
+    .prepare(
+      `SELECT media_key, COUNT(*) AS link_count, MAX(created_at) AS last_link_at
+       FROM media_links
+       WHERE media_type = 'movie' AND verification_status != 'rejected'
+       GROUP BY media_key`
+    )
+    .all() as Array<{ media_key: string; link_count: number; last_link_at: number }>;
+
+  const statsMap = new Map<string, { linkCount: number; lastLinkAt: number }>();
+  for (const r of linkStatsRows) {
+    statsMap.set(String(r.media_key), {
+      linkCount: Number(r.link_count || 0),
+      lastLinkAt: Number(r.last_link_at || 0),
+    });
+  }
+
+  const linkedKeys = Array.from(statsMap.keys());
+  let linkedMatched: CatalogItem[] = [];
+  if (linkedKeys.length > 0) {
+    const chunkSize = 400;
+    for (let i = 0; i < linkedKeys.length; i += chunkSize) {
+      const chunk = linkedKeys.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const rows = (
+        hasGenre
+          ? db
+              .prepare(
+                `SELECT * FROM tmdb_movie_catalog
+                 WHERE media_key IN (${placeholders})
+                   AND EXISTS (SELECT 1 FROM json_each(genres_json) WHERE value = ?)`
+              )
+              .all(...chunk, cleanGenre)
+          : db
+              .prepare(
+                `SELECT * FROM tmdb_movie_catalog
+                 WHERE media_key IN (${placeholders})`
+              )
+              .all(...chunk)
+      ) as Array<Record<string, unknown>>;
+      for (const row of rows) {
+        linkedMatched.push(formatTmdbMovieCatalogRow(row));
+      }
+    }
+
+    linkedMatched.sort((a, b) => {
+      const sa = statsMap.get(a.mediaKey);
+      const sb = statsMap.get(b.mediaKey);
+      if (options.sort === 'links') {
+        const diff = (sb?.linkCount ?? 0) - (sa?.linkCount ?? 0);
+        if (diff !== 0) return diff;
+      }
+      return (sb?.lastLinkAt ?? 0) - (sa?.lastLinkAt ?? 0);
+    });
+  }
+
+  const linkedSlice = linkedMatched.slice(offset, offset + limit);
+  const remainingNeeded = limit - linkedSlice.length;
+  if (remainingNeeded <= 0) {
+    return { items: linkedSlice, totalCount };
+  }
+
+  const remainingOffset = Math.max(0, offset - linkedMatched.length);
+  const linkedKeySet = new Set(linkedMatched.map((i) => i.mediaKey));
+
+  let unlinkedRows: Array<Record<string, unknown>> = [];
+  if (linkedMatched.length > 0 && linkedMatched.length <= 400) {
+    const excludedKeys = Array.from(linkedKeySet);
+    const placeholders = excludedKeys.map(() => '?').join(', ');
+    unlinkedRows = (
+      hasGenre
+        ? db
+            .prepare(
+              `SELECT * FROM tmdb_movie_catalog
+               WHERE media_key NOT IN (${placeholders})
+                 AND EXISTS (SELECT 1 FROM json_each(genres_json) WHERE value = ?)
+               ORDER BY popularity DESC, COALESCE(rating, 0) DESC, release_year DESC, media_key ASC
+               LIMIT ? OFFSET ?`
+            )
+            .all(...excludedKeys, cleanGenre, remainingNeeded, remainingOffset)
+        : db
+            .prepare(
+              `SELECT * FROM tmdb_movie_catalog
+               WHERE media_key NOT IN (${placeholders})
+               ORDER BY popularity DESC, COALESCE(rating, 0) DESC, release_year DESC, media_key ASC
+               LIMIT ? OFFSET ?`
+            )
+            .all(...excludedKeys, remainingNeeded, remainingOffset)
+    ) as Array<Record<string, unknown>>;
+  } else {
+    unlinkedRows = (
+      hasGenre
+        ? db
+            .prepare(
+              `SELECT * FROM tmdb_movie_catalog
+               WHERE EXISTS (SELECT 1 FROM json_each(genres_json) WHERE value = ?)
+               ORDER BY popularity DESC, COALESCE(rating, 0) DESC, release_year DESC, media_key ASC
+               LIMIT ? OFFSET ?`
+            )
+            .all(cleanGenre, remainingNeeded + linkedMatched.length, remainingOffset)
+        : db
+            .prepare(
+              `SELECT * FROM tmdb_movie_catalog
+               ORDER BY popularity DESC, COALESCE(rating, 0) DESC, release_year DESC, media_key ASC
+               LIMIT ? OFFSET ?`
+            )
+            .all(remainingNeeded + linkedMatched.length, remainingOffset)
+    ) as Array<Record<string, unknown>>;
+  }
+
+  const unlinkedItems: CatalogItem[] = [];
+  for (const row of unlinkedRows) {
+    const formatted = formatTmdbMovieCatalogRow(row);
+    if (!linkedKeySet.has(formatted.mediaKey)) {
+      unlinkedItems.push(formatted);
+      if (unlinkedItems.length >= remainingNeeded) break;
+    }
+  }
+
+  return {
+    items: [...linkedSlice, ...unlinkedItems],
+    totalCount,
+  };
+}
+
+function searchStoredTmdbMovies(term: string, limit = 40): CatalogItem[] {
+  const clean = term.trim().toLowerCase();
+  if (!clean) return [];
+  const pattern = `%${clean}%`;
+  const rows = db
+    .prepare(
+      `SELECT * FROM tmdb_movie_catalog
+       WHERE title_lower LIKE ?
+       ORDER BY
+         CASE WHEN title_lower = ? THEN 0 WHEN title_lower LIKE ? THEN 1 ELSE 2 END,
+         popularity DESC,
+         COALESCE(rating, 0) DESC
+       LIMIT ?`
+    )
+    .all(pattern, clean, `${clean}%`, limit) as Array<Record<string, unknown>>;
+  return rows.map(formatTmdbMovieCatalogRow);
+}
+
+interface TmdbSyncRuntimeState {
+  syncing: boolean;
+  abortRequested: boolean;
+  activeYear: number | null;
+  activePage: number | null;
+  pagesProcessedThisRun: number;
+  moviesAddedThisRun: number;
+  lastError: string | null;
+}
+
+const tmdbSyncRuntime: TmdbSyncRuntimeState = {
+  syncing: false,
+  abortRequested: false,
+  activeYear: null,
+  activePage: null,
+  pagesProcessedThisRun: 0,
+  moviesAddedThisRun: 0,
+  lastError: null,
+};
+
+function getTmdbSyncStatus() {
+  const stateRow = db
+    .prepare(
+      'SELECT mode, current_year, next_page, completed, last_synced_at FROM tmdb_sync_state WHERE id = ?'
+    )
+    .get('global') as
+    | {
+        mode: string;
+        current_year: number;
+        next_page: number;
+        completed: number;
+        last_synced_at: number;
+      }
+    | undefined;
+
+  return {
+    tmdbConfigured: isTmdbConfigured(),
+    totalSyncedMovies: getStoredTmdbMovieCount(),
+    mode: stateRow?.mode === 'year' ? ('year' as const) : ('popular' as const),
+    currentYear: Number(stateRow?.current_year ?? new Date().getFullYear()),
+    nextPage: Number(stateRow?.next_page ?? 1),
+    completed: Boolean(stateRow?.completed),
+    lastSyncedAt: Number(stateRow?.last_synced_at ?? 0),
+    syncing: tmdbSyncRuntime.syncing,
+    activeYear: tmdbSyncRuntime.activeYear,
+    activePage: tmdbSyncRuntime.activePage,
+    pagesProcessedThisRun: tmdbSyncRuntime.pagesProcessedThisRun,
+    moviesAddedThisRun: tmdbSyncRuntime.moviesAddedThisRun,
+    lastError: tmdbSyncRuntime.lastError,
+  };
+}
+
+async function fetchTmdbDiscoverPageWithRetry(
+  mode: 'popular' | 'year',
+  year: number,
+  page: number
+): Promise<{ results: TmdbDiscoverMovie[]; totalPages: number }> {
+  const yearQuery = mode === 'year' ? `&primary_release_year=${year}` : '';
+  const pathWithQuery = `/discover/movie?include_adult=false&include_video=false&language=en-US&sort_by=popularity.desc${yearQuery}&page=${page}`;
+
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await tmdbFetchRaw<{
+        page?: number;
+        total_pages?: number;
+        results?: TmdbDiscoverMovie[];
+      }>(pathWithQuery, 15000);
+
+      if (res.status === 429) {
+        const waitMs = Math.max(2500, (res.retryAfterSec || 3) * 1000);
+        await sleep(waitMs);
+        if (tmdbSyncRuntime.abortRequested) {
+          return { results: [], totalPages: 0 };
+        }
+        continue;
+      }
+
+      const results = Array.isArray(res.data?.results) ? res.data.results : [];
+      const rawTotal = Number(res.data?.total_pages ?? 1);
+      const totalPages = Math.min(500, Math.max(1, Number.isFinite(rawTotal) ? rawTotal : 1));
+      return { results, totalPages };
+    } catch (err) {
+      lastErr = err;
+      if (tmdbSyncRuntime.abortRequested || attempt === 3) break;
+      await sleep(1500 * attempt);
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('TMDB discover fetch failed.');
+}
+
+function startBackgroundTmdbSync(options?: {
+  mode?: 'popular' | 'year';
+  maxPages?: number;
+  reset?: boolean;
+}) {
+  if (!isTmdbConfigured() || tmdbSyncRuntime.syncing) return;
+
+  const latestYear = new Date().getFullYear() + 1;
+  const stateRow = db
+    .prepare('SELECT mode, current_year, next_page, completed FROM tmdb_sync_state WHERE id = ?')
+    .get('global') as
+    | { mode: string; current_year: number; next_page: number; completed: number }
+    | undefined;
+
+  const requestedMode: 'popular' | 'year' =
+    options?.mode === 'year' || options?.mode === 'popular'
+      ? options.mode
+      : stateRow?.mode === 'year'
+        ? 'year'
+        : 'popular';
+
+  const modeChanged =
+    options?.mode &&
+    options.mode !== (stateRow?.mode === 'year' ? 'year' : 'popular');
+
+  if (options?.reset || modeChanged || stateRow?.completed) {
+    db.prepare(
+      'UPDATE tmdb_sync_state SET mode = ?, current_year = ?, next_page = 1, completed = 0 WHERE id = ?'
+    ).run(requestedMode, latestYear, 'global');
+  }
+
+  const maxPages =
+    typeof options?.maxPages === 'number' && options.maxPages > 0
+      ? Math.min(1000, Math.round(options.maxPages))
+      : null;
+
+  tmdbSyncRuntime.syncing = true;
+  tmdbSyncRuntime.abortRequested = false;
+  tmdbSyncRuntime.pagesProcessedThisRun = 0;
+  tmdbSyncRuntime.moviesAddedThisRun = 0;
+  tmdbSyncRuntime.lastError = null;
+
+  (async () => {
+    try {
+      const currentState = db
+        .prepare('SELECT mode, current_year, next_page FROM tmdb_sync_state WHERE id = ?')
+        .get('global') as { mode: string; current_year: number; next_page: number } | undefined;
+
+      const activeMode: 'popular' | 'year' =
+        currentState?.mode === 'year' ? 'year' : 'popular';
+      let year = Number(currentState?.current_year ?? latestYear);
+      let page = Math.max(1, Number(currentState?.next_page ?? 1));
+
+      while (!tmdbSyncRuntime.abortRequested) {
+        if (maxPages !== null && tmdbSyncRuntime.pagesProcessedThisRun >= maxPages) {
+          break;
+        }
+        if (activeMode === 'year' && year < 1900) {
+          db.prepare(
+            'UPDATE tmdb_sync_state SET completed = 1, last_synced_at = ? WHERE id = ?'
+          ).run(Date.now(), 'global');
+          catalogCache = null;
+          break;
+        }
+
+        tmdbSyncRuntime.activeYear = activeMode === 'year' ? year : null;
+        tmdbSyncRuntime.activePage = page;
+
+        const { results, totalPages } = await fetchTmdbDiscoverPageWithRetry(
+          activeMode,
+          year,
+          page
+        );
+        if (tmdbSyncRuntime.abortRequested) break;
+
+        if (results.length > 0) {
+          const normalized = normalizeTmdbDiscoverMovies(results);
+          const saved = upsertTmdbCatalogItems(normalized);
+          tmdbSyncRuntime.moviesAddedThisRun += saved;
+        }
+        tmdbSyncRuntime.pagesProcessedThisRun += 1;
+
+        if (page >= totalPages || results.length === 0) {
+          if (activeMode === 'popular') {
+            db.prepare(
+              'UPDATE tmdb_sync_state SET next_page = ?, completed = 1, last_synced_at = ? WHERE id = ?'
+            ).run(page, Date.now(), 'global');
+            catalogCache = null;
+            break;
+          }
+          year -= 1;
+          page = 1;
+        } else {
+          page += 1;
+        }
+
+        db.prepare(
+          'UPDATE tmdb_sync_state SET current_year = ?, next_page = ?, completed = 0, last_synced_at = ? WHERE id = ?'
+        ).run(year, page, Date.now(), 'global');
+
+        if (tmdbSyncRuntime.pagesProcessedThisRun % 10 === 1) {
+          catalogCache = null;
+        }
+
+        await sleep(260);
+      }
+    } catch (err) {
+      tmdbSyncRuntime.lastError =
+        err instanceof Error ? err.message : 'TMDB movie sync encountered an error.';
+      console.error('Background TMDB sync error:', err);
+    } finally {
+      tmdbSyncRuntime.syncing = false;
+      tmdbSyncRuntime.abortRequested = false;
+      tmdbSyncRuntime.activeYear = null;
+      tmdbSyncRuntime.activePage = null;
+      catalogCache = null;
+    }
+  })();
 }
 
 function stripHtml(raw: string | null | undefined): string {
@@ -3255,6 +3954,146 @@ async function startServer() {
     }
   });
 
+  // Admin TMDB Movie Index Sync & URL Batch Import
+  app.get('/api/admin/tmdb/status', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+    res.json({ status: getTmdbSyncStatus() });
+  });
+
+  app.post('/api/admin/tmdb/sync', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    if (!isTmdbConfigured()) {
+      res.status(400).json({
+        error:
+          'TMDB_API_KEY is not configured on the server yet. Add TMDB_API_KEY=... to your .env file and restart the server.',
+      });
+      return;
+    }
+
+    const mode: 'popular' | 'year' =
+      req.body?.mode === 'year' ? 'year' : 'popular';
+    const rawMaxPages = req.body?.maxPages;
+    const maxPages =
+      typeof rawMaxPages === 'number' && Number.isFinite(rawMaxPages) && rawMaxPages > 0
+        ? Math.min(1000, Math.round(rawMaxPages))
+        : undefined;
+    const reset = req.body?.reset === true;
+
+    startBackgroundTmdbSync({ mode, maxPages, reset });
+    res.json({ status: getTmdbSyncStatus() });
+  });
+
+  app.post('/api/admin/tmdb/stop', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+    tmdbSyncRuntime.abortRequested = true;
+    res.json({ status: getTmdbSyncStatus() });
+  });
+
+  app.post('/api/admin/tmdb/import-urls', async (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    if (!isTmdbConfigured()) {
+      res.status(400).json({
+        error:
+          'TMDB_API_KEY is not configured on the server yet. Add TMDB_API_KEY=... to your .env file and restart the server.',
+      });
+      return;
+    }
+
+    try {
+      const rawInput = typeof req.body?.input === 'string' ? req.body.input : '';
+      const tokens = rawInput
+        .split(/[\s,]+/)
+        .map((t: string) => t.trim())
+        .filter(Boolean)
+        .slice(0, 100);
+
+      if (tokens.length === 0) {
+        res.status(400).json({
+          error:
+            'Paste at least one TMDB movie URL (e.g. https://www.themoviedb.org/movie/550-fight-club) or numeric ID.',
+        });
+        return;
+      }
+
+      const movieIds = new Set<string>();
+      let invalidCount = 0;
+
+      for (const token of tokens) {
+        if (/^\d{1,10}$/.test(token)) {
+          movieIds.add(token);
+          continue;
+        }
+        try {
+          const parsed = new URL(token);
+          const host = parsed.hostname.toLowerCase();
+          if (host !== 'themoviedb.org' && host !== 'www.themoviedb.org') {
+            invalidCount++;
+            continue;
+          }
+          const movieMatch = parsed.pathname.match(/^\/movie\/(\d{1,10})(?:-|\/|$)/);
+          if (movieMatch) {
+            movieIds.add(movieMatch[1]);
+            continue;
+          }
+          invalidCount++;
+        } catch {
+          invalidCount++;
+        }
+      }
+
+      if (movieIds.size === 0) {
+        res.status(400).json({
+          error:
+            'No valid TMDB movie URLs or IDs found. Expected URLs like https://www.themoviedb.org/movie/550-fight-club or numeric IDs.',
+        });
+        return;
+      }
+
+      let imported = 0;
+      let failed = invalidCount;
+
+      for (const movieId of movieIds) {
+        try {
+          const item = await fetchTmdbDetails('movie', movieId);
+          if (!item.title) {
+            failed++;
+            continue;
+          }
+          imported += upsertTmdbCatalogItems([
+            {
+              item,
+              tmdbId: Number(movieId),
+              popularity: 10,
+            },
+          ]);
+        } catch {
+          failed++;
+        }
+        if (movieIds.size > 5) {
+          await sleep(200);
+        }
+      }
+
+      catalogCache = null;
+      searchCache.clear();
+
+      res.json({
+        imported,
+        failed,
+        status: getTmdbSyncStatus(),
+      });
+    } catch (err) {
+      console.error('TMDB URL import error:', err);
+      res.status(500).json({ error: 'Unable to import TMDB URLs.' });
+    }
+  });
+
   // Live Movie & TV API Routes
   app.get('/api/catalog', async (req, res) => {
     try {
@@ -3269,6 +4108,7 @@ async function startServer() {
           items: catalogCache.items,
           sources: catalogCache.sources,
           totalTvCount: getStoredTvMazeCount(),
+          totalMovieCount: getStoredTmdbMovieCount(),
           cached: true,
         });
         return;
@@ -3280,6 +4120,7 @@ async function startServer() {
         items: fresh.items,
         sources: fresh.sources,
         totalTvCount: getStoredTvMazeCount(),
+        totalMovieCount: getStoredTmdbMovieCount(),
         cached: false,
       });
     } catch (err) {
@@ -3287,6 +4128,42 @@ async function startServer() {
       res.status(502).json({
         error: 'Unable to fetch catalog from upstream movie and TV APIs. Please try again.',
       });
+    }
+  });
+
+  app.get('/api/movie/catalog', (req, res) => {
+    try {
+      const rawOffset = Number(req.query.offset ?? 0);
+      const rawLimit = Number(req.query.limit ?? 48);
+      const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
+      const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(120, Math.floor(rawLimit)) : 48;
+      const genre =
+        typeof req.query.genre === 'string'
+          ? sanitizeText(req.query.genre, 50) || 'all'
+          : 'all';
+      const rawSort = typeof req.query.sort === 'string' ? req.query.sort : 'featured';
+      const sort: 'featured' | 'year' | 'rating' | 'links' =
+        rawSort === 'year' || rawSort === 'rating' || rawSort === 'links'
+          ? rawSort
+          : 'featured';
+
+      const { items, totalCount } = queryStoredTmdbMovies({
+        offset,
+        limit,
+        genre,
+        sort,
+      });
+      const genres = getStoredTmdbMovieGenres();
+
+      res.json({
+        items,
+        totalCount,
+        genres,
+        hasMore: offset + items.length < totalCount,
+      });
+    } catch (err) {
+      console.error('Movie catalog pagination error:', err);
+      res.status(500).json({ error: 'Unable to load movies from database.' });
     }
   });
 
@@ -3353,6 +4230,10 @@ async function startServer() {
       const sources: string[] = [];
 
       if (mediaTypeFilter === 'all' || mediaTypeFilter === 'movie') {
+        if (isTmdbConfigured()) {
+          tasks.push(fetchTmdbSearch(rawQuery, 'movie'));
+          sources.push('TMDB Movies');
+        }
         tasks.push(fetchItunesMovieSearch(rawQuery, 20));
         sources.push('iTunes Movies Search');
       }
@@ -3364,6 +4245,16 @@ async function startServer() {
       const settled = await Promise.allSettled(tasks);
       const seen = new Set<string>();
       const combined: CatalogItem[] = [];
+
+      if (mediaTypeFilter === 'all' || mediaTypeFilter === 'movie') {
+        const localMovies = searchStoredTmdbMovies(rawQuery, 40);
+        for (const item of localMovies) {
+          if (!seen.has(item.mediaKey)) {
+            seen.add(item.mediaKey);
+            combined.push(item);
+          }
+        }
+      }
 
       if (mediaTypeFilter === 'all' || mediaTypeFilter === 'tv') {
         const localShows = searchStoredTvMazeShows(rawQuery, 40);
