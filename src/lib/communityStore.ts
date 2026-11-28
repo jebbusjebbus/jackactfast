@@ -8,6 +8,8 @@ import type {
   LinkReportRecord,
   LinkSettingsRecord,
   LinkVoteRecord,
+  LiveStreamFormat,
+  LiveTvChannelRecord,
   MediaLinkRecord,
   MediaType,
   MemberProfileRecord,
@@ -54,6 +56,8 @@ export interface CommunitySnapshot {
   reports?: LinkReportRecord[];
   titleCounts: Record<string, number>;
   userLinkCount: number;
+  onlineCount?: number;
+  liveTvChannels?: LiveTvChannelRecord[];
 }
 
 export interface AuthSessionResponse {
@@ -169,6 +173,69 @@ export async function fetchCommunitySnapshot(
   token?: string | null
 ): Promise<CommunitySnapshot> {
   return apiRequest<CommunitySnapshot>('/api/community', { token });
+}
+
+const VISITOR_STORAGE_KEY = 'cinearchive_visitor_id';
+
+function randomPresenceToken(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID().replace(/-/g, '');
+  }
+  return `${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
+}
+
+export function createPresenceTabId(): string {
+  return `tab_${randomPresenceToken()}`.slice(0, 48);
+}
+
+export function getOrCreateVisitorId(): string {
+  try {
+    const existing = window.localStorage.getItem(VISITOR_STORAGE_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
+      return existing;
+    }
+    const created = `vis_${randomPresenceToken()}`.slice(0, 48);
+    window.localStorage.setItem(VISITOR_STORAGE_KEY, created);
+    return created;
+  } catch {
+    return `vis_${randomPresenceToken()}`.slice(0, 48);
+  }
+}
+
+export async function pingPresence(
+  tabId: string,
+  visitorId: string,
+  token?: string | null
+): Promise<number> {
+  const res = await apiRequest<{ onlineCount: number }>('/api/presence/ping', {
+    method: 'POST',
+    token,
+    body: { tabId, visitorId },
+  });
+  return typeof res.onlineCount === 'number' ? res.onlineCount : 1;
+}
+
+export function leavePresence(tabId: string): void {
+  const payload = JSON.stringify({ tabId });
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      const sent = navigator.sendBeacon(
+        '/api/presence/leave',
+        new Blob([payload], { type: 'application/json' })
+      );
+      if (sent) return;
+    }
+  } catch {
+    // Fallback to keepalive fetch
+  }
+  fetch('/api/presence/leave', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: payload,
+    keepalive: true,
+  }).catch(() => {
+    // Ignore unload errors
+  });
 }
 
 export async function fetchTvEpisodes(
@@ -506,6 +573,7 @@ export async function saveSiteBranding(
   token: string,
   branding: {
     siteTitle: string;
+    siteLogoUrl: string;
     heroEyebrow: string;
     heroHeadline: string;
     heroDescription: string;
@@ -635,5 +703,83 @@ export async function importTmdbUrls(
     token,
     body: { input },
   });
+}
+
+export async function createLiveTvChannel(
+  token: string,
+  channel: {
+    name: string;
+    streamUrl: string;
+    streamFormat: LiveStreamFormat;
+    category: string;
+    logoUrl: string;
+    sortOrder?: number;
+  }
+): Promise<LiveTvChannelRecord> {
+  const res = await apiRequest<{ channel: LiveTvChannelRecord }>(
+    '/api/admin/live-tv',
+    {
+      method: 'POST',
+      token,
+      body: channel,
+    }
+  );
+  return res.channel;
+}
+
+export async function bulkImportLiveTvChannels(
+  token: string,
+  text: string,
+  category = 'General'
+): Promise<{
+  imported: number;
+  failed: number;
+  channels: LiveTvChannelRecord[];
+}> {
+  return apiRequest<{
+    imported: number;
+    failed: number;
+    channels: LiveTvChannelRecord[];
+  }>('/api/admin/live-tv/bulk', {
+    method: 'POST',
+    token,
+    body: { text, category },
+  });
+}
+
+export async function updateLiveTvChannel(
+  token: string,
+  id: string,
+  channel: {
+    name: string;
+    streamUrl: string;
+    streamFormat: LiveStreamFormat;
+    category: string;
+    logoUrl: string;
+    sortOrder?: number;
+  }
+): Promise<LiveTvChannelRecord> {
+  const res = await apiRequest<{ channel: LiveTvChannelRecord }>(
+    `/api/admin/live-tv/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      token,
+      body: channel,
+    }
+  );
+  return res.channel;
+}
+
+export async function deleteLiveTvChannel(
+  token: string,
+  id: string
+): Promise<void> {
+  await apiRequest<{ ok: boolean }>(
+    `/api/admin/live-tv/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+      token,
+    }
+  );
 }
 

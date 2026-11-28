@@ -185,6 +185,103 @@ export function validateOptionalPosterUrl(rawUrl: unknown): {
   return { valid: true, normalized: check.normalized };
 }
 
+export function validateOptionalLogoUrl(rawUrl: unknown): {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+} {
+  if (typeof rawUrl !== 'string') return { valid: true, normalized: '' };
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return { valid: true, normalized: '' };
+  if (trimmed.length > FIELD_LIMITS.posterUrlMax) {
+    return {
+      valid: false,
+      normalized: '',
+      error: `Logo URL cannot exceed ${FIELD_LIMITS.posterUrlMax} characters.`,
+    };
+  }
+  if (
+    /^\/src\/assets\/[a-zA-Z0-9_./-]{1,200}$/.test(trimmed) &&
+    !trimmed.includes('..')
+  ) {
+    return { valid: true, normalized: trimmed };
+  }
+  const check = validateSafeHttpUrl(trimmed);
+  if (!check.valid) {
+    return { valid: false, normalized: '', error: check.error };
+  }
+  return { valid: true, normalized: check.normalized };
+}
+
+export function validateLiveStreamUrl(rawUrl: unknown): {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+} {
+  if (typeof rawUrl !== 'string') {
+    return { valid: false, normalized: '', error: 'Stream URL is required.' };
+  }
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return { valid: false, normalized: '', error: 'Stream URL is required.' };
+  }
+  if (trimmed.length < 10 || trimmed.length > 1200) {
+    return {
+      valid: false,
+      normalized: '',
+      error: 'Stream URL must be between 10 and 1200 characters.',
+    };
+  }
+  if (/[\s\u0000-\u001F\u007F]/.test(trimmed)) {
+    return {
+      valid: false,
+      normalized: '',
+      error: 'Stream URL must not contain spaces or control characters.',
+    };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return {
+        valid: false,
+        normalized: '',
+        error: 'Stream URL must begin with https:// or http://.',
+      };
+    }
+    if (parsed.username || parsed.password) {
+      return {
+        valid: false,
+        normalized: '',
+        error: 'Embedded credentials are not allowed in stream URLs.',
+      };
+    }
+    if (!parsed.hostname) {
+      return {
+        valid: false,
+        normalized: '',
+        error: 'Stream URL must include a valid host.',
+      };
+    }
+    return {
+      valid: true,
+      normalized: parsed.toString().slice(0, 1200),
+    };
+  } catch {
+    return {
+      valid: false,
+      normalized: '',
+      error: 'Please enter a valid http:// or https:// stream URL.',
+    };
+  }
+}
+
+export function validateLiveStreamFormat(
+  raw: unknown
+): 'auto' | 'hls' | 'mpegts' {
+  if (raw === 'hls' || raw === 'mpegts' || raw === 'auto') return raw;
+  return 'auto';
+}
+
 export function generateId(prefix: string): string {
   return `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
 }

@@ -41,6 +41,7 @@ export interface HeroAdRecord {
 
 export interface SiteBrandingRecord {
   siteTitle: string;
+  siteLogoUrl: string;
   heroEyebrow: string;
   heroHeadline: string;
   heroDescription: string;
@@ -217,6 +218,20 @@ export interface TmdbSyncStatus {
   pagesProcessedThisRun: number;
   moviesAddedThisRun: number;
   lastError: string | null;
+}
+
+export type LiveStreamFormat = 'auto' | 'hls' | 'mpegts';
+
+export interface LiveTvChannelRecord {
+  id: string;
+  name: string;
+  streamUrl: string;
+  streamFormat: LiveStreamFormat;
+  category: string;
+  logoUrl: string;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
 }
 
 

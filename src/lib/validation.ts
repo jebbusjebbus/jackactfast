@@ -42,6 +42,7 @@ export const DEFAULT_LINK_SETTINGS: LinkSettingsRecord = {
 
 export const DEFAULT_SITE_BRANDING: SiteBrandingRecord = {
   siteTitle: 'CineArchive',
+  siteLogoUrl: '/src/assets/images/site_logo.jpg',
   heroEyebrow: 'Film & Television Screening Index',
   heroHeadline: 'Cinema and television, linked by viewers.',
   heroDescription:
@@ -195,6 +196,72 @@ export function isRenderableHref(url: string | undefined | null): string | null 
   } catch {
     return null;
   }
+}
+
+export function isRenderableLogoSrc(
+  url: string | undefined | null
+): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (
+    /^\/src\/assets\/[a-zA-Z0-9_./-]{1,200}$/.test(trimmed) &&
+    !trimmed.includes('..')
+  ) {
+    return trimmed;
+  }
+  return isRenderableHref(trimmed);
+}
+
+export function isRenderableLiveStreamUrl(
+  url: string | undefined | null
+): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.length > 1200 || /[\s\u0000-\u001F\u007F]/.test(trimmed)) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      !parsed.username &&
+      !parsed.password &&
+      Boolean(parsed.hostname)
+    ) {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function detectLiveStreamKind(
+  streamUrl: string,
+  explicitFormat: 'auto' | 'hls' | 'mpegts' = 'auto'
+): 'hls' | 'mpegts' {
+  if (explicitFormat === 'hls' || explicitFormat === 'mpegts') {
+    return explicitFormat;
+  }
+  try {
+    const parsed = new URL(streamUrl);
+    const pathname = parsed.pathname.toLowerCase();
+    const full = streamUrl.toLowerCase();
+    if (
+      pathname.endsWith('.ts') ||
+      pathname.endsWith('.m2ts') ||
+      pathname.endsWith('.mts') ||
+      /[?&](output|type|format)=m?ts\b/.test(full)
+    ) {
+      return 'mpegts';
+    }
+    if (pathname.endsWith('.m3u8') || full.includes('.m3u8')) {
+      return 'hls';
+    }
+  } catch {
+    // Fallback below
+  }
+  return 'hls';
 }
 
 export function generateSafeDocId(prefix: string): string {

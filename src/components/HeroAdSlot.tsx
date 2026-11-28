@@ -23,7 +23,7 @@ export function HeroAdSlot({ ad, isAdmin, onConfigureAd }: HeroAdSlotProps) {
   // State 1: Configured Banner Image Ad
   if (safeImageUrl) {
     const bannerContent = (
-      <div className="relative h-64 sm:h-80 lg:h-full min-h-[340px] w-full overflow-hidden bg-zinc-900 border border-zinc-800 group">
+      <div className="relative h-48 sm:h-52 lg:h-[210px] w-full overflow-hidden bg-zinc-900 border border-zinc-800 group">
         <img
           src={safeImageUrl}
           alt={ad.title || 'Sponsored advertisement'}
@@ -31,26 +31,26 @@ export function HeroAdSlot({ ad, isAdmin, onConfigureAd }: HeroAdSlotProps) {
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
         />
 
-        <div className="absolute top-3 left-3 px-2 py-0.5 text-[10px] font-mono uppercase tracking-widest bg-zinc-950/85 text-zinc-300 border border-zinc-700/80">
+        <div className="absolute top-2.5 left-2.5 px-2 py-0.5 text-[10px] font-mono uppercase tracking-widest bg-zinc-950/85 text-zinc-300 border border-zinc-700/80">
           Sponsored
         </div>
 
         {(ad.title || ad.subtitle || ad.ctaLabel) && (
-          <div className="absolute bottom-0 left-0 right-0 p-5 sm:p-6 flex items-end justify-between gap-4">
+          <div className="absolute bottom-0 left-0 right-0 p-4 flex items-end justify-between gap-3">
             <div className="min-w-0">
               {ad.title && (
-                <p className="font-serif text-lg sm:text-xl font-semibold text-white leading-snug truncate">
+                <p className="font-serif text-base sm:text-lg font-semibold text-white leading-snug truncate">
                   {ad.title}
                 </p>
               )}
               {ad.subtitle && (
-                <p className="text-xs sm:text-sm text-zinc-200 mt-1 line-clamp-2">
+                <p className="text-xs text-zinc-200 mt-0.5 line-clamp-1">
                   {ad.subtitle}
                 </p>
               )}
             </div>
             {ad.ctaLabel && (
-              <span className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-blue-600 text-white group-hover:bg-blue-500 transition-colors whitespace-nowrap">
+              <span className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-600 text-white group-hover:bg-blue-500 transition-colors whitespace-nowrap">
                 {ad.ctaLabel}
                 {safeTargetUrl && (
                   <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -95,7 +95,7 @@ export function HeroAdSlot({ ad, isAdmin, onConfigureAd }: HeroAdSlotProps) {
   // State 2: Configured Text / Sponsor Card Ad (no image URL)
   if (isConfigured) {
     const cardInner = (
-      <div className="relative h-64 sm:h-80 lg:h-full min-h-[340px] w-full bg-zinc-900 border border-zinc-800 p-6 sm:p-8 flex flex-col justify-between group hover:border-zinc-700 transition-colors">
+      <div className="relative h-48 sm:h-52 lg:h-[210px] w-full bg-zinc-900 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between group hover:border-zinc-700 transition-colors">
         <div className="flex items-center justify-between gap-3">
           <span className="px-2 py-0.5 text-[10px] font-mono uppercase tracking-widest bg-zinc-950 text-zinc-400 border border-zinc-800">
             Sponsored
@@ -108,25 +108,25 @@ export function HeroAdSlot({ ad, isAdmin, onConfigureAd }: HeroAdSlotProps) {
           )}
         </div>
 
-        <div className="my-auto py-4">
+        <div className="my-auto py-2 min-w-0">
           {ad.title && (
-            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-zinc-50 leading-tight">
+            <h2 className="font-serif text-lg sm:text-xl font-semibold text-zinc-50 leading-snug truncate">
               {ad.title}
             </h2>
           )}
           {ad.subtitle && (
-            <p className="mt-3 text-sm text-zinc-300 leading-relaxed max-w-md">
+            <p className="mt-1.5 text-xs text-zinc-300 leading-relaxed line-clamp-2 max-w-md">
               {ad.subtitle}
             </p>
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-4 pt-4 border-t border-zinc-800/80">
-          <span className="text-xs font-mono text-zinc-500">
+        <div className="flex items-center justify-between gap-4 pt-3 border-t border-zinc-800/80">
+          <span className="text-[11px] font-mono text-zinc-500">
             Partner Placement
           </span>
           {ad.ctaLabel && (
-            <span className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-blue-600 text-white group-hover:bg-blue-500 transition-colors whitespace-nowrap">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-blue-600 text-white group-hover:bg-blue-500 transition-colors whitespace-nowrap">
               {ad.ctaLabel}
               {safeTargetUrl && (
                 <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -168,24 +168,24 @@ export function HeroAdSlot({ ad, isAdmin, onConfigureAd }: HeroAdSlotProps) {
 
   // State 3: Empty Ad Placement Placeholder
   return (
-    <div className="relative h-64 sm:h-80 lg:h-full min-h-[340px] w-full bg-zinc-900/50 border border-dashed border-zinc-700 p-6 sm:p-8 flex flex-col items-center justify-center text-center">
-      <div className="w-11 h-11 flex items-center justify-center bg-zinc-950 border border-zinc-800 text-zinc-400 mb-4">
-        <Megaphone className="w-5 h-5" aria-hidden="true" />
+    <div className="relative h-48 sm:h-52 lg:h-[210px] w-full bg-zinc-900/50 border border-dashed border-zinc-700 p-5 flex flex-col items-center justify-center text-center">
+      <div className="w-9 h-9 flex items-center justify-center bg-zinc-950 border border-zinc-800 text-zinc-400 mb-2.5">
+        <Megaphone className="w-4 h-4" aria-hidden="true" />
       </div>
-      <p className="text-[11px] font-mono uppercase tracking-widest text-zinc-400 mb-1.5">
+      <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-400 mb-1">
         Advertisement / Sponsor Slot
       </p>
-      <h2 className="font-serif text-xl font-semibold text-zinc-100">
+      <h2 className="font-serif text-base sm:text-lg font-semibold text-zinc-100">
         Ad Space Available
       </h2>
-      <p className="mt-2 text-xs text-zinc-400 max-w-sm leading-relaxed">
-        Reserved top-right hero placement for sponsor banners or partner promotions (recommended 1200×680 or 16:9 creative).
+      <p className="mt-1 text-xs text-zinc-400 max-w-xs leading-relaxed line-clamp-2">
+        Reserved top-right hero placement for sponsor banners or partner promotions.
       </p>
       {isAdmin && (
         <button
           type="button"
           onClick={onConfigureAd}
-          className="mt-5 inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-zinc-100 text-zinc-950 hover:bg-white transition-colors cursor-pointer whitespace-nowrap"
+          className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-zinc-100 text-zinc-950 hover:bg-white transition-colors cursor-pointer whitespace-nowrap"
         >
           <Settings2 className="w-3.5 h-3.5" aria-hidden="true" />
           Configure Ad

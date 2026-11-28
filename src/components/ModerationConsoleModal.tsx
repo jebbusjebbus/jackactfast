@@ -18,6 +18,8 @@ import type {
   HeroAdRecord,
   LinkReportRecord,
   LinkSettingsRecord,
+  LiveStreamFormat,
+  LiveTvChannelRecord,
   MediaLinkRecord,
   MemberProfileRecord,
   MemberRole,
@@ -29,8 +31,11 @@ import type {
 } from '../types/media';
 import {
   DEFAULT_SITE_BRANDING,
+  detectLiveStreamKind,
   FIELD_LIMITS,
   isRenderableHref,
+  isRenderableLiveStreamUrl,
+  isRenderableLogoSrc,
   LINK_CATEGORY_LABELS,
   normalizeDomainEntry,
   REPORT_REASON_LABELS,
@@ -57,6 +62,7 @@ interface ModerationConsoleModalProps {
     | 'policy'
     | 'branding'
     | 'ad'
+    | 'livetv'
     | 'tvmaze'
     | 'tmdb';
   initialAdSlot?: AdSlotId;
@@ -70,6 +76,7 @@ interface ModerationConsoleModalProps {
   siteBranding: SiteBrandingRecord;
   heroAd: HeroAdRecord;
   modalAd: HeroAdRecord;
+  liveTvChannels: LiveTvChannelRecord[];
   onCatalogRefresh?: () => void;
   onClose: () => void;
   onModerateLink: (
@@ -87,6 +94,7 @@ interface ModerationConsoleModalProps {
   }) => Promise<void>;
   onSaveSiteBranding: (branding: {
     siteTitle: string;
+    siteLogoUrl: string;
     heroEyebrow: string;
     heroHeadline: string;
     heroDescription: string;
@@ -102,6 +110,30 @@ interface ModerationConsoleModalProps {
       ctaLabel: string;
     }
   ) => Promise<void>;
+  onCreateLiveTvChannel: (channel: {
+    name: string;
+    streamUrl: string;
+    streamFormat: LiveStreamFormat;
+    category: string;
+    logoUrl: string;
+    sortOrder?: number;
+  }) => Promise<void>;
+  onBulkImportLiveTvChannels: (
+    text: string,
+    category?: string
+  ) => Promise<{ imported: number; failed: number }>;
+  onUpdateLiveTvChannel: (
+    id: string,
+    channel: {
+      name: string;
+      streamUrl: string;
+      streamFormat: LiveStreamFormat;
+      category: string;
+      logoUrl: string;
+      sortOrder?: number;
+    }
+  ) => Promise<void>;
+  onDeleteLiveTvChannel: (id: string) => Promise<void>;
 }
 
 export function ModerationConsoleModal({
@@ -118,6 +150,7 @@ export function ModerationConsoleModal({
   siteBranding,
   heroAd,
   modalAd,
+  liveTvChannels,
   onCatalogRefresh,
   onClose,
   onModerateLink,
@@ -127,9 +160,21 @@ export function ModerationConsoleModal({
   onSaveLinkSettings,
   onSaveSiteBranding,
   onSaveAdSlot,
+  onCreateLiveTvChannel,
+  onBulkImportLiveTvChannels,
+  onUpdateLiveTvChannel,
+  onDeleteLiveTvChannel,
 }: ModerationConsoleModalProps) {
   const [activeTab, setActiveTab] = useState<
-    'queue' | 'reports' | 'members' | 'policy' | 'branding' | 'ad' | 'tvmaze' | 'tmdb'
+    | 'queue'
+    | 'reports'
+    | 'members'
+    | 'policy'
+    | 'branding'
+    | 'ad'
+    | 'livetv'
+    | 'tvmaze'
+    | 'tmdb'
   >(initialTab);
   const [statusFilter, setStatusFilter] = useState<VerificationStatus | 'all'>(
     'pending'
@@ -152,6 +197,9 @@ export function ModerationConsoleModal({
 
   // Site Branding form state
   const [draftSiteTitle, setDraftSiteTitle] = useState(siteBranding.siteTitle);
+  const [draftSiteLogoUrl, setDraftSiteLogoUrl] = useState(
+    siteBranding.siteLogoUrl
+  );
   const [draftHeroEyebrow, setDraftHeroEyebrow] = useState(
     siteBranding.heroEyebrow
   );
@@ -185,6 +233,19 @@ export function ModerationConsoleModal({
   const [tmdbBusy, setTmdbBusy] = useState(false);
   const [tmdbNote, setTmdbNote] = useState<string | null>(null);
 
+  // Live TV stream management state
+  const [editingLiveTvId, setEditingLiveTvId] = useState<string | null>(null);
+  const [draftLiveName, setDraftLiveName] = useState('');
+  const [draftLiveUrl, setDraftLiveUrl] = useState('');
+  const [draftLiveFormat, setDraftLiveFormat] = useState<LiveStreamFormat>('auto');
+  const [draftLiveCategory, setDraftLiveCategory] = useState('General');
+  const [draftLiveLogoUrl, setDraftLiveLogoUrl] = useState('');
+  const [draftLiveOrder, setDraftLiveOrder] = useState('0');
+  const [bulkLiveInput, setBulkLiveInput] = useState('');
+  const [bulkLiveCategory, setBulkLiveCategory] = useState('General');
+  const [liveTvBusy, setLiveTvBusy] = useState(false);
+  const [liveTvNote, setLiveTvNote] = useState<string | null>(null);
+
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
@@ -192,6 +253,7 @@ export function ModerationConsoleModal({
       setError(null);
       setTvMazeNote(null);
       setTmdbNote(null);
+      setLiveTvNote(null);
     }
   }, [isOpen, initialTab, initialAdSlot]);
 
@@ -203,6 +265,7 @@ export function ModerationConsoleModal({
 
   useEffect(() => {
     setDraftSiteTitle(siteBranding.siteTitle);
+    setDraftSiteLogoUrl(siteBranding.siteLogoUrl);
     setDraftHeroEyebrow(siteBranding.heroEyebrow);
     setDraftHeroHeadline(siteBranding.heroHeadline);
     setDraftHeroDescription(siteBranding.heroDescription);
@@ -374,9 +437,16 @@ export function ModerationConsoleModal({
     e.preventDefault();
     setError(null);
     const trimmedTitle = draftSiteTitle.trim();
+    const trimmedLogoUrl = draftSiteLogoUrl.trim();
     const trimmedHeadline = draftHeroHeadline.trim();
     if (!trimmedTitle) {
       setError('Site Title is required.');
+      return;
+    }
+    if (trimmedLogoUrl && !isRenderableLogoSrc(trimmedLogoUrl)) {
+      setError(
+        'Header Icon URL must be an https:// or http:// image link, a local /src/assets/... path, or left blank.'
+      );
       return;
     }
     if (!trimmedHeadline) {
@@ -387,6 +457,7 @@ export function ModerationConsoleModal({
     try {
       await onSaveSiteBranding({
         siteTitle: trimmedTitle,
+        siteLogoUrl: trimmedLogoUrl,
         heroEyebrow: draftHeroEyebrow.trim(),
         heroHeadline: trimmedHeadline,
         heroDescription: draftHeroDescription.trim(),
@@ -404,6 +475,7 @@ export function ModerationConsoleModal({
   function handleResetBrandingDraft() {
     setError(null);
     setDraftSiteTitle(DEFAULT_SITE_BRANDING.siteTitle);
+    setDraftSiteLogoUrl(DEFAULT_SITE_BRANDING.siteLogoUrl);
     setDraftHeroEyebrow(DEFAULT_SITE_BRANDING.heroEyebrow);
     setDraftHeroHeadline(DEFAULT_SITE_BRANDING.heroHeadline);
     setDraftHeroDescription(DEFAULT_SITE_BRANDING.heroDescription);
@@ -453,6 +525,96 @@ export function ModerationConsoleModal({
       );
     } finally {
       setSavingAd(false);
+    }
+  }
+
+  function resetLiveTvForm() {
+    setEditingLiveTvId(null);
+    setDraftLiveName('');
+    setDraftLiveUrl('');
+    setDraftLiveFormat('auto');
+    setDraftLiveCategory('General');
+    setDraftLiveLogoUrl('');
+    setDraftLiveOrder('0');
+  }
+
+  function startEditLiveTvChannel(ch: LiveTvChannelRecord) {
+    setError(null);
+    setLiveTvNote(null);
+    setEditingLiveTvId(ch.id);
+    setDraftLiveName(ch.name);
+    setDraftLiveUrl(ch.streamUrl);
+    setDraftLiveFormat(ch.streamFormat);
+    setDraftLiveCategory(ch.category || 'General');
+    setDraftLiveLogoUrl(ch.logoUrl || '');
+    setDraftLiveOrder(String(ch.sortOrder ?? 0));
+  }
+
+  async function handleLiveTvSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLiveTvNote(null);
+
+    const trimmedName = draftLiveName.trim();
+    const trimmedUrl = draftLiveUrl.trim();
+    if (!trimmedName) {
+      setError('Channel Name is required.');
+      return;
+    }
+    if (!isRenderableLiveStreamUrl(trimmedUrl)) {
+      setError(
+        'Stream URL must be a valid https:// or http:// .m3u8 or .ts address.'
+      );
+      return;
+    }
+
+    setLiveTvBusy(true);
+    try {
+      const payload = {
+        name: trimmedName,
+        streamUrl: trimmedUrl,
+        streamFormat: draftLiveFormat,
+        category: draftLiveCategory.trim() || 'General',
+        logoUrl: draftLiveLogoUrl.trim(),
+        sortOrder: Number(draftLiveOrder) || 0,
+      };
+      if (editingLiveTvId) {
+        await onUpdateLiveTvChannel(editingLiveTvId, payload);
+        setLiveTvNote(`Updated channel "${trimmedName}".`);
+      } else {
+        await onCreateLiveTvChannel(payload);
+        setLiveTvNote(`Added channel "${trimmedName}" to Live TV.`);
+      }
+      resetLiveTvForm();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to save Live TV channel.'
+      );
+    } finally {
+      setLiveTvBusy(false);
+    }
+  }
+
+  async function handleLiveTvBulkImport() {
+    if (!bulkLiveInput.trim()) return;
+    setError(null);
+    setLiveTvNote(null);
+    setLiveTvBusy(true);
+    try {
+      const res = await onBulkImportLiveTvChannels(
+        bulkLiveInput,
+        bulkLiveCategory.trim() || 'General'
+      );
+      setBulkLiveInput('');
+      setLiveTvNote(
+        `Imported ${res.imported} stream${res.imported === 1 ? '' : 's'}${res.failed > 0 ? ` (${res.failed} skipped/invalid)` : ''}.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to import Live TV streams.'
+      );
+    } finally {
+      setLiveTvBusy(false);
     }
   }
 
@@ -615,6 +777,20 @@ export function ModerationConsoleModal({
                     }`}
                   >
                     Ad Slot
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('livetv');
+                      setError(null);
+                    }}
+                    className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      activeTab === 'livetv'
+                        ? 'bg-zinc-800 text-zinc-50'
+                        : 'text-zinc-400 hover:text-zinc-100'
+                    }`}
+                  >
+                    Live TV ({liveTvChannels.length})
                   </button>
                   <button
                     type="button"
@@ -1233,6 +1409,60 @@ export function ModerationConsoleModal({
                     className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                   />
                 </div>
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-300">
+                    Site Logo / Header Icon URL (Optional)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraftSiteLogoUrl(DEFAULT_SITE_BRANDING.siteLogoUrl)
+                      }
+                      className="text-[11px] font-medium text-blue-400 hover:text-blue-300 cursor-pointer"
+                    >
+                      Use Default
+                    </button>
+                    {draftSiteLogoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setDraftSiteLogoUrl('')}
+                        className="text-[11px] font-medium text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 border border-zinc-700 bg-zinc-950 flex items-center justify-center shrink-0 overflow-hidden">
+                    {isRenderableLogoSrc(draftSiteLogoUrl) ? (
+                      <img
+                        src={isRenderableLogoSrc(draftSiteLogoUrl) as string}
+                        alt="Site logo preview"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-[10px] font-mono text-zinc-500">
+                        None
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    maxLength={600}
+                    placeholder="https://example.com/logo.png or /src/assets/images/site_logo.jpg"
+                    value={draftSiteLogoUrl}
+                    onChange={(e) => setDraftSiteLogoUrl(e.target.value)}
+                    className="flex-1 min-w-0 px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500 font-mono text-xs"
+                  />
+                </div>
+                <p className="text-[11px] text-zinc-500 mt-1">
+                  Square image displayed next to your Site Title in the top bar (28×28px). Leave blank to hide the icon.
+                </p>
               </div>
 
               <div>
@@ -1950,6 +2180,276 @@ export function ModerationConsoleModal({
                     {tmdbBusy ? 'Importing...' : 'Import TMDB Movies'}
                   </button>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* Tab: Live TV Streams (Admin Only) */}
+          {isAdmin && activeTab === 'livetv' && (
+            <div className="space-y-6">
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Add <span className="font-mono text-zinc-200">.m3u8</span> (HLS) or{' '}
+                <span className="font-mono text-zinc-200">.ts</span> (MPEG-TS) live stream URLs to display in the public 3×3 <strong>Live TV</strong> grid. Note that streams must allow browser playback (HTTPS/CORS) from your domain.
+              </p>
+
+              {liveTvNote && (
+                <p className="text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-800/70 p-2.5">
+                  {liveTvNote}
+                </p>
+              )}
+
+              {/* Add / Edit Single Channel Form */}
+              <form
+                onSubmit={handleLiveTvSubmit}
+                className="border border-zinc-800 bg-zinc-950 p-4 space-y-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-zinc-100">
+                    {editingLiveTvId ? 'Edit Live TV Channel' : 'Add Live TV Stream'}
+                  </h3>
+                  {editingLiveTvId && (
+                    <button
+                      type="button"
+                      onClick={resetLiveTvForm}
+                      className="text-xs text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                      Channel Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={80}
+                      placeholder="e.g., NASA TV Public"
+                      value={draftLiveName}
+                      onChange={(e) => setDraftLiveName(e.target.value)}
+                      className="w-full px-3 py-2 text-sm bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                      Category
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={40}
+                      placeholder="General, News, Sports, Cinema..."
+                      value={draftLiveCategory}
+                      onChange={(e) => setDraftLiveCategory(e.target.value)}
+                      className="w-full px-3 py-2 text-sm bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    Stream URL (.m3u8 or .ts) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={1200}
+                    placeholder="https://example.com/live/stream.m3u8 or https://example.com:8080/live/channel.ts"
+                    value={draftLiveUrl}
+                    onChange={(e) => setDraftLiveUrl(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-mono bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                      Stream Format
+                    </label>
+                    <select
+                      value={draftLiveFormat}
+                      onChange={(e) =>
+                        setDraftLiveFormat(e.target.value as LiveStreamFormat)
+                      }
+                      className="w-full px-3 py-2 text-sm bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                    >
+                      <option value="auto">Auto-detect (.m3u8 / .ts)</option>
+                      <option value="hls">HLS (.m3u8)</option>
+                      <option value="mpegts">MPEG-TS (.ts)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                      Channel Logo URL (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={600}
+                      placeholder="https://example.com/logo.png"
+                      value={draftLiveLogoUrl}
+                      onChange={(e) => setDraftLiveLogoUrl(e.target.value)}
+                      className="w-full px-3 py-2 text-xs font-mono bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                      Sort Order
+                    </label>
+                    <input
+                      type="number"
+                      min={-9999}
+                      max={99999}
+                      value={draftLiveOrder}
+                      onChange={(e) => setDraftLiveOrder(e.target.value)}
+                      className="w-full px-3 py-2 text-sm font-mono bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={liveTvBusy}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    {liveTvBusy
+                      ? 'Saving...'
+                      : editingLiveTvId
+                        ? 'Update Channel'
+                        : 'Add Channel'}
+                  </button>
+                </div>
+              </form>
+
+              {/* Batch Import (.m3u8 / .ts / M3U snippets) */}
+              <div className="border border-zinc-800 bg-zinc-950 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-zinc-100">
+                      Batch Import Stream URLs or M3U Snippets
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-0.5">
+                      Paste one URL per line, <span className="font-mono text-zinc-300">Channel Name | https://.../stream.m3u8</span>, or <span className="font-mono text-zinc-300">#EXTINF</span> M3U entries.
+                    </p>
+                  </div>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    placeholder="Default category"
+                    value={bulkLiveCategory}
+                    onChange={(e) => setBulkLiveCategory(e.target.value)}
+                    aria-label="Default category for batch import"
+                    className="px-2.5 py-1.5 text-xs bg-zinc-900 border border-zinc-700 text-zinc-100 w-36 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <textarea
+                  rows={4}
+                  value={bulkLiveInput}
+                  onChange={(e) => setBulkLiveInput(e.target.value)}
+                  placeholder={`News 24 | https://example.com/live/news.m3u8\nSports Feed | https://example.com/live/sports.ts`}
+                  className="w-full px-3 py-2 text-xs font-mono bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                />
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={liveTvBusy || !bulkLiveInput.trim()}
+                    onClick={handleLiveTvBulkImport}
+                    className="px-4 py-2 text-xs font-medium border border-zinc-700 text-zinc-200 hover:border-zinc-400 disabled:opacity-50 cursor-pointer"
+                  >
+                    {liveTvBusy ? 'Importing...' : 'Batch Import Streams'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Configured Live TV Channels List */}
+              <div className="space-y-2.5">
+                <h3 className="text-sm font-semibold text-zinc-100">
+                  Saved Channels ({liveTvChannels.length})
+                </h3>
+                {liveTvChannels.length === 0 ? (
+                  <p className="text-xs text-zinc-500 border border-zinc-800 bg-zinc-950 p-4">
+                    No Live TV channels added yet. Add a stream URL above to populate the Live TV tab.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-zinc-800 border border-zinc-800 bg-zinc-950">
+                    {liveTvChannels.map((ch) => {
+                      const kind = detectLiveStreamKind(ch.streamUrl, ch.streamFormat);
+                      return (
+                        <div
+                          key={ch.id}
+                          className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              <span className="font-semibold text-zinc-100">
+                                {ch.name}
+                              </span>
+                              <span className="text-zinc-500">·</span>
+                              <span className="text-zinc-400">{ch.category}</span>
+                              <span className="text-zinc-500">·</span>
+                              <span className="font-mono uppercase text-[11px] text-zinc-300">
+                                {kind === 'mpegts' ? 'MPEG-TS (.ts)' : 'HLS (.m3u8)'}
+                              </span>
+                              <span className="text-zinc-500">·</span>
+                              <span className="font-mono text-[11px] text-zinc-500">
+                                #{ch.sortOrder}
+                              </span>
+                            </div>
+                            <p className="text-[11px] font-mono text-zinc-500 truncate mt-1">
+                              {ch.streamUrl}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={liveTvBusy}
+                              onClick={() => startEditLiveTvChannel(ch)}
+                              className="px-2.5 py-1.5 text-xs font-medium border border-zinc-700 text-zinc-300 hover:border-zinc-400 cursor-pointer"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              disabled={liveTvBusy}
+                              onClick={async () => {
+                                setError(null);
+                                setLiveTvNote(null);
+                                setLiveTvBusy(true);
+                                try {
+                                  await onDeleteLiveTvChannel(ch.id);
+                                  if (editingLiveTvId === ch.id) resetLiveTvForm();
+                                  setLiveTvNote(`Removed "${ch.name}".`);
+                                } catch (err) {
+                                  setError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Unable to delete channel.'
+                                  );
+                                } finally {
+                                  setLiveTvBusy(false);
+                                }
+                              }}
+                              aria-label={`Delete ${ch.name}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-red-900/80 text-red-300 hover:bg-red-950/60 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}

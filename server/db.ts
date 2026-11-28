@@ -205,6 +205,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS site_branding (
     id TEXT PRIMARY KEY,
     site_title TEXT NOT NULL,
+    site_logo_url TEXT NOT NULL DEFAULT '/src/assets/images/site_logo.jpg',
     hero_eyebrow TEXT NOT NULL,
     hero_headline TEXT NOT NULL,
     hero_description TEXT NOT NULL,
@@ -212,12 +213,24 @@ db.exec(`
     updated_by TEXT NOT NULL DEFAULT 'system',
     updated_at INTEGER NOT NULL DEFAULT 0
   );
+`);
 
+const siteBrandingCols = db
+  .prepare("PRAGMA table_info('site_branding')")
+  .all() as Array<{ name?: string }>;
+if (!siteBrandingCols.some((c) => c.name === 'site_logo_url')) {
+  db.exec(
+    "ALTER TABLE site_branding ADD COLUMN site_logo_url TEXT NOT NULL DEFAULT '/src/assets/images/site_logo.jpg'"
+  );
+}
+
+db.exec(`
   INSERT OR IGNORE INTO site_branding (
-    id, site_title, hero_eyebrow, hero_headline, hero_description, footer_text, updated_by, updated_at
+    id, site_title, site_logo_url, hero_eyebrow, hero_headline, hero_description, footer_text, updated_by, updated_at
   ) VALUES (
     'global',
     'CineArchive',
+    '/src/assets/images/site_logo.jpg',
     'Film & Television Screening Index',
     'Cinema and television, linked by viewers.',
     'Browse feature films and television series, track live TV episode countdowns, and submit verified links from approved platforms.',
@@ -225,6 +238,22 @@ db.exec(`
     'system',
     0
   );
+
+  CREATE TABLE IF NOT EXISTS live_tv_channels (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    stream_url TEXT NOT NULL,
+    stream_format TEXT NOT NULL DEFAULT 'auto' CHECK(stream_format IN ('auto', 'hls', 'mpegts')),
+    category TEXT NOT NULL DEFAULT 'General',
+    logo_url TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT NOT NULL DEFAULT 'system',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_live_tv_channels_order ON live_tv_channels(sort_order ASC, created_at DESC);
 `);
 
 // Safe schema migration for pre-existing SQLite databases

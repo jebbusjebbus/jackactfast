@@ -1,38 +1,63 @@
+import { useEffect, useState } from 'react';
+import { Users } from 'lucide-react';
+import { isRenderableLogoSrc } from '../lib/validation';
+
 interface HeaderProps {
   siteTitle?: string;
-  activeSection: 'movie' | 'tv' | 'countdown';
-  onSelectNav: (target: 'movie' | 'tv' | 'countdown') => void;
+  siteLogoUrl?: string;
+  onlineUsersCount?: number | null;
+  activeSection: 'movie' | 'tv' | 'countdown' | 'livetv';
+  onSelectNav: (target: 'movie' | 'tv' | 'countdown' | 'livetv') => void;
   onOpenSubmit: () => void;
 }
 
 export function Header({
   siteTitle = 'CineArchive',
+  siteLogoUrl = '/src/assets/images/site_logo.jpg',
+  onlineUsersCount = null,
   activeSection,
   onSelectNav,
   onOpenSubmit,
 }: HeaderProps) {
+  const [logoLoadError, setLogoLoadError] = useState(false);
+  const safeLogoSrc = isRenderableLogoSrc(siteLogoUrl);
+
+  useEffect(() => {
+    setLogoLoadError(false);
+  }, [siteLogoUrl]);
+
   const navItems: Array<{
-    id: 'movie' | 'tv' | 'countdown';
+    id: 'movie' | 'tv' | 'countdown' | 'livetv';
     label: string;
   }> = [
     { id: 'movie', label: 'Movies' },
     { id: 'tv', label: 'TV Shows' },
     { id: 'countdown', label: 'TV Countdown' },
+    { id: 'livetv', label: 'Live TV' },
   ];
 
   return (
     <header className="sticky top-0 z-30 bg-zinc-950/95 backdrop-blur-sm border-b border-zinc-800">
       <div className="max-w-[1440px] mx-auto px-6 lg:px-10 h-16 flex items-center justify-between gap-8">
-        {/* Zone 1: Single text element wordmark */}
+        {/* Zone 1: Compact logo mark + single text element wordmark */}
         <a
           href="#catalog"
           onClick={(e) => {
             e.preventDefault();
             onSelectNav('movie');
           }}
-          className="font-serif text-xl font-bold tracking-tight text-zinc-50 whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2.5 font-serif text-xl font-bold tracking-tight text-zinc-50 whitespace-nowrap shrink-0"
         >
-          {siteTitle || 'CineArchive'}
+          {safeLogoSrc && !logoLoadError && (
+            <img
+              src={safeLogoSrc}
+              alt={`${siteTitle || 'CineArchive'} logo`}
+              referrerPolicy="no-referrer"
+              onError={() => setLogoLoadError(true)}
+              className="w-7 h-7 object-cover border border-zinc-800 shrink-0"
+            />
+          )}
+          <span>{siteTitle || 'CineArchive'}</span>
         </a>
 
         {/* Zone 2: 5 concise single-line navigation links */}
@@ -60,6 +85,18 @@ export function Header({
               </a>
             );
           })}
+          {typeof onlineUsersCount === 'number' && (
+            <span
+              aria-label={`${onlineUsersCount.toLocaleString()} users online`}
+              className="inline-flex items-center gap-1.5 text-zinc-400 py-1 whitespace-nowrap shrink-0"
+            >
+              <Users className="w-3.5 h-3.5 text-zinc-500" aria-hidden="true" />
+              <span className="font-mono tabular-nums text-zinc-200">
+                {onlineUsersCount.toLocaleString()}
+              </span>
+              <span>online</span>
+            </span>
+          )}
         </nav>
 
         {/* Zone 3: 1 primary action */}

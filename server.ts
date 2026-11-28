@@ -29,7 +29,10 @@ import {
   VALID_QUALITY_NOTES,
   validateAllowedLinkUrl,
   validateHandle,
+  validateLiveStreamFormat,
+  validateLiveStreamUrl,
   validateMediaKey,
+  validateOptionalLogoUrl,
   validateOptionalPosterUrl,
   validateSafeHttpUrl,
 } from './server/validation.ts';
@@ -2291,6 +2294,7 @@ function getAdSlot(slotId: AdSlotId) {
 
 const DEFAULT_SITE_BRANDING = {
   siteTitle: 'CineArchive',
+  siteLogoUrl: '/src/assets/images/site_logo.jpg',
   heroEyebrow: 'Film & Television Screening Index',
   heroHeadline: 'Cinema and television, linked by viewers.',
   heroDescription:
@@ -2304,6 +2308,7 @@ function getSiteBranding() {
     .get('global') as
     | {
         site_title: string;
+        site_logo_url?: string;
         hero_eyebrow: string;
         hero_headline: string;
         hero_description: string;
@@ -2323,6 +2328,9 @@ function getSiteBranding() {
 
   return {
     siteTitle: String(row.site_title || DEFAULT_SITE_BRANDING.siteTitle),
+    siteLogoUrl: String(
+      row.site_logo_url ?? DEFAULT_SITE_BRANDING.siteLogoUrl
+    ),
     heroEyebrow: String(row.hero_eyebrow ?? DEFAULT_SITE_BRANDING.heroEyebrow),
     heroHeadline: String(row.hero_headline || DEFAULT_SITE_BRANDING.heroHeadline),
     heroDescription: String(
@@ -2332,6 +2340,29 @@ function getSiteBranding() {
     updatedBy: String(row.updated_by || 'system'),
     updatedAt: Number(row.updated_at || 0),
   };
+}
+
+function formatLiveTvChannelRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    name: String(row.name || 'Untitled Channel'),
+    streamUrl: String(row.stream_url || ''),
+    streamFormat: validateLiveStreamFormat(row.stream_format),
+    category: String(row.category || 'General'),
+    logoUrl: String(row.logo_url || ''),
+    sortOrder: Number(row.sort_order || 0),
+    createdAt: Number(row.created_at || 0),
+    updatedAt: Number(row.updated_at || 0),
+  };
+}
+
+function listLiveTvChannels() {
+  const rows = db
+    .prepare(
+      'SELECT * FROM live_tv_channels WHERE is_active = 1 ORDER BY sort_order ASC, created_at DESC'
+    )
+    .all() as Array<Record<string, unknown>>;
+  return rows.map(formatLiveTvChannelRow);
 }
 
 function getUserLinkCount(uid: string): number {
@@ -2523,6 +2554,31 @@ function isSameOriginRequest(req: Request): boolean {
   return Boolean(req.get('x-requested-with'));
 }
 
+const PRESENCE_TTL_MS = 60_000;
+const MAX_PRESENCE_ENTRIES = 20_000;
+const PRESENCE_ID_PATTERN = /^[a-zA-Z0-9_-]{8,64}$/;
+const activePresenceTabs = new Map<
+  string,
+  { visitorKey: string; lastSeen: number }
+>();
+
+function pruneExpiredPresence(now = Date.now()): void {
+  for (const [tabId, entry] of activePresenceTabs.entries()) {
+    if (now - entry.lastSeen > PRESENCE_TTL_MS) {
+      activePresenceTabs.delete(tabId);
+    }
+  }
+}
+
+function getOnlineUserCount(now = Date.now()): number {
+  pruneExpiredPresence(now);
+  const distinctVisitors = new Set<string>();
+  for (const entry of activePresenceTabs.values()) {
+    distinctVisitors.add(entry.visitorKey);
+  }
+  return distinctVisitors.size;
+}
+
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
@@ -2530,6 +2586,49 @@ async function startServer() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, storage: 'sqlite' });
+  });
+
+  app.post('/api/presence/ping', (req, res) => {
+    const tabId = typeof req.body?.tabId === 'string' ? req.body.tabId.trim() : '';
+    if (!PRESENCE_ID_PATTERN.test(tabId)) {
+      res.status(400).json({ error: 'Invalid presence tabId.' });
+      return;
+    }
+
+    const rawVisitorId =
+      typeof req.body?.visitorId === 'string' ? req.body.visitorId.trim() : '';
+    if (rawVisitorId && !PRESENCE_ID_PATTERN.test(rawVisitorId)) {
+      res.status(400).json({ error: 'Invalid presence visitorId.' });
+      return;
+    }
+
+    const now = Date.now();
+    pruneExpiredPresence(now);
+
+    if (!activePresenceTabs.has(tabId) && activePresenceTabs.size >= MAX_PRESENCE_ENTRIES) {
+      const oldestKey = activePresenceTabs.keys().next().value;
+      if (oldestKey) activePresenceTabs.delete(oldestKey);
+    }
+
+    const viewer = getAuthUser(req);
+    const visitorKey = viewer
+      ? `u:${viewer.uid}`
+      : rawVisitorId
+        ? `v:${rawVisitorId}`
+        : `t:${tabId}`;
+
+    activePresenceTabs.set(tabId, { visitorKey, lastSeen: now });
+    res.json({ onlineCount: getOnlineUserCount(now) });
+  });
+
+  app.post('/api/presence/leave', (req, res) => {
+    const tabId = typeof req.body?.tabId === 'string' ? req.body.tabId.trim() : '';
+    if (!PRESENCE_ID_PATTERN.test(tabId)) {
+      res.status(400).json({ error: 'Invalid presence tabId.' });
+      return;
+    }
+    activePresenceTabs.delete(tabId);
+    res.json({ onlineCount: getOnlineUserCount() });
   });
 
   // --- Self-Hosted Anonymous Handle Auth Routes ---
@@ -2849,6 +2948,8 @@ async function startServer() {
         })),
         titleCounts,
         userLinkCount: viewer ? getUserLinkCount(viewer.uid) : 0,
+        onlineCount: getOnlineUserCount(),
+        liveTvChannels: listLiveTvChannels(),
       });
     } catch (err) {
       console.error('Community snapshot error:', err);
@@ -3727,6 +3828,11 @@ async function startServer() {
     if (!admin) return;
 
     const siteTitle = sanitizeText(req.body?.siteTitle, 60);
+    const logoCheck = validateOptionalLogoUrl(req.body?.siteLogoUrl);
+    if (!logoCheck.valid) {
+      res.status(400).json({ error: `Site Logo URL: ${logoCheck.error}` });
+      return;
+    }
     const heroEyebrow = sanitizeText(req.body?.heroEyebrow, 100);
     const heroHeadline = sanitizeText(req.body?.heroHeadline, 160);
     const heroDescription = sanitizeText(req.body?.heroDescription, 500);
@@ -3746,10 +3852,11 @@ async function startServer() {
     const now = Date.now();
     db.prepare(
       `INSERT INTO site_branding (
-         id, site_title, hero_eyebrow, hero_headline, hero_description, footer_text, updated_by, updated_at
-       ) VALUES ('global', ?, ?, ?, ?, ?, ?, ?)
+         id, site_title, site_logo_url, hero_eyebrow, hero_headline, hero_description, footer_text, updated_by, updated_at
+       ) VALUES ('global', ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          site_title = excluded.site_title,
+         site_logo_url = excluded.site_logo_url,
          hero_eyebrow = excluded.hero_eyebrow,
          hero_headline = excluded.hero_headline,
          hero_description = excluded.hero_description,
@@ -3758,6 +3865,7 @@ async function startServer() {
          updated_at = excluded.updated_at`
     ).run(
       siteTitle,
+      logoCheck.normalized,
       heroEyebrow,
       heroHeadline,
       heroDescription,
@@ -3769,6 +3877,287 @@ async function startServer() {
     res.json({
       branding: getSiteBranding(),
     });
+  });
+
+  // Live TV Streams (Public read + Admin management)
+  app.get('/api/live-tv', (_req, res) => {
+    res.json({
+      channels: listLiveTvChannels(),
+    });
+  });
+
+  app.post('/api/admin/live-tv', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    const name = sanitizeText(req.body?.name, 80);
+    if (!name) {
+      res.status(400).json({ error: 'Channel Name is required (1–80 characters).' });
+      return;
+    }
+
+    const urlCheck = validateLiveStreamUrl(req.body?.streamUrl);
+    if (!urlCheck.valid) {
+      res.status(400).json({ error: urlCheck.error });
+      return;
+    }
+
+    const logoCheck = validateOptionalLogoUrl(req.body?.logoUrl);
+    if (!logoCheck.valid) {
+      res.status(400).json({ error: `Channel Logo URL: ${logoCheck.error}` });
+      return;
+    }
+
+    const streamFormat = validateLiveStreamFormat(req.body?.streamFormat);
+    const category = sanitizeText(req.body?.category, 40) || 'General';
+    const rawOrder = Number(req.body?.sortOrder ?? 0);
+    const sortOrder = Number.isFinite(rawOrder)
+      ? Math.max(-9999, Math.min(99999, Math.round(rawOrder)))
+      : 0;
+
+    const id = generateId('ltv');
+    const now = Date.now();
+    db.prepare(
+      `INSERT INTO live_tv_channels (
+         id, name, stream_url, stream_format, category, logo_url, sort_order, is_active, created_by, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`
+    ).run(
+      id,
+      name,
+      urlCheck.normalized,
+      streamFormat,
+      category,
+      logoCheck.normalized,
+      sortOrder,
+      admin.uid,
+      now,
+      now
+    );
+
+    const created = db
+      .prepare('SELECT * FROM live_tv_channels WHERE id = ?')
+      .get(id) as Record<string, unknown>;
+
+    res.status(201).json({
+      channel: formatLiveTvChannelRow(created),
+    });
+  });
+
+  app.post('/api/admin/live-tv/bulk', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    const rawText: string =
+      typeof req.body?.text === 'string' ? req.body.text : '';
+    const defaultCategory = sanitizeText(req.body?.category, 40) || 'General';
+    const lines = rawText
+      .split(/\r?\n/)
+      .map((l: string) => l.trim())
+      .filter(Boolean);
+
+    if (lines.length === 0) {
+      res.status(400).json({ error: 'Paste at least one stream URL or M3U entry.' });
+      return;
+    }
+
+    const parsedEntries: Array<{
+      name: string;
+      streamUrl: string;
+      category: string;
+      logoUrl: string;
+    }> = [];
+    let pendingName = '';
+    let pendingCategory = defaultCategory;
+    let pendingLogo = '';
+    let invalidCount = 0;
+
+    for (const line of lines) {
+      if (line.startsWith('#EXTM3U')) continue;
+      if (line.startsWith('#EXTINF:')) {
+        const commaIdx = line.indexOf(',');
+        pendingName =
+          commaIdx >= 0 ? sanitizeText(line.slice(commaIdx + 1), 80) : '';
+        const groupMatch = line.match(/group-title="([^"]{1,40})"/i);
+        pendingCategory = groupMatch?.[1]
+          ? sanitizeText(groupMatch[1], 40) || defaultCategory
+          : defaultCategory;
+        const logoMatch = line.match(/tvg-logo="([^"]{1,600})"/i);
+        if (logoMatch?.[1]) {
+          const lc = validateOptionalLogoUrl(logoMatch[1]);
+          pendingLogo = lc.valid ? lc.normalized : '';
+        } else {
+          pendingLogo = '';
+        }
+        continue;
+      }
+      if (line.startsWith('#')) continue;
+
+      let candidateName = pendingName;
+      let candidateUrl = line;
+      const pipeIdx = line.indexOf('|');
+      if (pipeIdx > 0 && !line.startsWith('http')) {
+        candidateName = sanitizeText(line.slice(0, pipeIdx), 80);
+        candidateUrl = line.slice(pipeIdx + 1).trim();
+      }
+
+      const urlCheck = validateLiveStreamUrl(candidateUrl);
+      if (!urlCheck.valid) {
+        invalidCount += 1;
+        pendingName = '';
+        pendingCategory = defaultCategory;
+        pendingLogo = '';
+        continue;
+      }
+
+      if (!candidateName) {
+        try {
+          const parsed = new URL(urlCheck.normalized);
+          const seg =
+            parsed.pathname
+              .split('/')
+              .filter(Boolean)
+              .pop()
+              ?.replace(/\.(m3u8|ts|m2ts)$/i, '') || parsed.hostname;
+          candidateName = sanitizeText(seg.replace(/[_-]+/g, ' '), 80) || parsed.hostname;
+        } catch {
+          candidateName = 'Live Channel';
+        }
+      }
+
+      parsedEntries.push({
+        name: candidateName,
+        streamUrl: urlCheck.normalized,
+        category: pendingCategory,
+        logoUrl: pendingLogo,
+      });
+
+      pendingName = '';
+      pendingCategory = defaultCategory;
+      pendingLogo = '';
+
+      if (parsedEntries.length >= 100) break;
+    }
+
+    if (parsedEntries.length === 0) {
+      res.status(400).json({
+        error:
+          'No valid http:// or https:// .m3u8 / .ts stream URLs found in the input.',
+      });
+      return;
+    }
+
+    const baseTime = Date.now();
+    const maxOrderRow = db
+      .prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM live_tv_channels')
+      .get() as { m: number } | undefined;
+    let nextOrder = Number(maxOrderRow?.m ?? 0) + 1;
+
+    const insertStmt = db.prepare(
+      `INSERT INTO live_tv_channels (
+         id, name, stream_url, stream_format, category, logo_url, sort_order, is_active, created_by, created_at, updated_at
+       ) VALUES (?, ?, ?, 'auto', ?, ?, ?, 1, ?, ?, ?)`
+    );
+
+    withImmediateTransaction(() => {
+      for (const entry of parsedEntries) {
+        insertStmt.run(
+          generateId('ltv'),
+          entry.name,
+          entry.streamUrl,
+          entry.category,
+          entry.logoUrl,
+          nextOrder++,
+          admin.uid,
+          baseTime,
+          baseTime
+        );
+      }
+    });
+
+    res.status(201).json({
+      imported: parsedEntries.length,
+      failed: invalidCount,
+      channels: listLiveTvChannels(),
+    });
+  });
+
+  app.put('/api/admin/live-tv/:id', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    const channelId = sanitizeText(req.params.id, 64);
+    const existing = db
+      .prepare('SELECT * FROM live_tv_channels WHERE id = ?')
+      .get(channelId) as Record<string, unknown> | undefined;
+    if (!existing) {
+      res.status(404).json({ error: 'Live TV channel not found.' });
+      return;
+    }
+
+    const name = sanitizeText(req.body?.name, 80);
+    if (!name) {
+      res.status(400).json({ error: 'Channel Name is required (1–80 characters).' });
+      return;
+    }
+
+    const urlCheck = validateLiveStreamUrl(req.body?.streamUrl);
+    if (!urlCheck.valid) {
+      res.status(400).json({ error: urlCheck.error });
+      return;
+    }
+
+    const logoCheck = validateOptionalLogoUrl(req.body?.logoUrl);
+    if (!logoCheck.valid) {
+      res.status(400).json({ error: `Channel Logo URL: ${logoCheck.error}` });
+      return;
+    }
+
+    const streamFormat = validateLiveStreamFormat(req.body?.streamFormat);
+    const category = sanitizeText(req.body?.category, 40) || 'General';
+    const rawOrder = Number(req.body?.sortOrder ?? existing.sort_order ?? 0);
+    const sortOrder = Number.isFinite(rawOrder)
+      ? Math.max(-9999, Math.min(99999, Math.round(rawOrder)))
+      : 0;
+
+    db.prepare(
+      `UPDATE live_tv_channels
+       SET name = ?, stream_url = ?, stream_format = ?, category = ?, logo_url = ?, sort_order = ?, updated_at = ?
+       WHERE id = ?`
+    ).run(
+      name,
+      urlCheck.normalized,
+      streamFormat,
+      category,
+      logoCheck.normalized,
+      sortOrder,
+      Date.now(),
+      channelId
+    );
+
+    const updated = db
+      .prepare('SELECT * FROM live_tv_channels WHERE id = ?')
+      .get(channelId) as Record<string, unknown>;
+
+    res.json({
+      channel: formatLiveTvChannelRow(updated),
+    });
+  });
+
+  app.delete('/api/admin/live-tv/:id', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    const channelId = sanitizeText(req.params.id, 64);
+    const info = db
+      .prepare('DELETE FROM live_tv_channels WHERE id = ?')
+      .run(channelId);
+
+    if (info.changes === 0) {
+      res.status(404).json({ error: 'Live TV channel not found.' });
+      return;
+    }
+
+    res.json({ ok: true });
   });
 
   // Admin TVMaze Full Index Sync & URL Batch Import

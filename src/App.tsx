@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight,
   Flag,
   LogOut,
   Plus,
@@ -11,7 +10,11 @@ import {
 } from 'lucide-react';
 import {
   type AuthSessionResponse,
+  bulkImportLiveTvChannels,
   claimAdminRole,
+  createLiveTvChannel,
+  createPresenceTabId,
+  deleteLiveTvChannel,
   deleteMediaLink,
   deleteSubmittedTitle,
   dismissLinkReports,
@@ -21,9 +24,12 @@ import {
   fetchMovieCatalogPage,
   fetchTvCatalogPage,
   fetchTvCountdown,
+  getOrCreateVisitorId,
+  leavePresence,
   logoutSession,
   MEMBER_ROLE_LABELS,
   moderateMediaLink,
+  pingPresence,
   reportMediaLink,
   restoreAuthSession,
   saveAdSlot,
@@ -32,6 +38,7 @@ import {
   submitMediaLink,
   submitNewTitleWithLink,
   toggleLinkVote,
+  updateLiveTvChannel,
   updateMemberRole,
 } from './lib/communityStore';
 import {
@@ -50,6 +57,8 @@ import type {
   LinkReportRecord,
   LinkSettingsRecord,
   LinkVoteRecord,
+  LiveStreamFormat,
+  LiveTvChannelRecord,
   MediaLinkRecord,
   MediaType,
   MemberProfileRecord,
@@ -63,6 +72,7 @@ import { Header } from './components/Header';
 import { HeroAdSlot } from './components/HeroAdSlot';
 import { MediaCard } from './components/MediaCard';
 import { TvCountdownSection } from './components/TvCountdownSection';
+import { LiveTvSection } from './components/LiveTvSection';
 import { TitleDetailModal } from './components/TitleDetailModal';
 import { SubmitModal } from './components/SubmitModal';
 import { ModerationConsoleModal } from './components/ModerationConsoleModal';
@@ -77,7 +87,7 @@ const EMPTY_HERO_AD: HeroAdRecord = {
   ctaLabel: '',
 };
 
-type TypeFilter = 'movie' | 'tv' | 'countdown' | 'community';
+type TypeFilter = 'movie' | 'tv' | 'countdown' | 'livetv' | 'community';
 type SortMode = 'featured' | 'year' | 'rating' | 'links';
 
 export default function App() {
@@ -103,6 +113,9 @@ export default function App() {
     () => new Map()
   );
   const [userLinkCount, setUserLinkCount] = useState(0);
+  const [onlineUsersCount, setOnlineUsersCount] = useState<number | null>(null);
+  const presenceTabIdRef = useRef<string | null>(null);
+  const presenceVisitorIdRef = useRef<string | null>(null);
 
   // Catalog API state
   const [apiItems, setApiItems] = useState<CatalogItem[]>([]);
@@ -155,6 +168,10 @@ export default function App() {
     useState<CountdownShowFilter>('all');
   const [countdownVisibleCount, setCountdownVisibleCount] = useState(40);
 
+  // Live TV channels state
+  const [liveTvChannels, setLiveTvChannels] = useState<LiveTvChannelRecord[]>([]);
+  const [liveTvVisibleCount, setLiveTvVisibleCount] = useState(9);
+
   // Modals & notifications
   const [selectedTitle, setSelectedTitle] = useState<CatalogItem | null>(null);
   const [reportTargetLink, setReportTargetLink] = useState<MediaLinkRecord | null>(null);
@@ -171,6 +188,7 @@ export default function App() {
     | 'policy'
     | 'branding'
     | 'ad'
+    | 'livetv'
     | 'tvmaze'
     | 'tmdb'
   >('queue');
@@ -221,6 +239,12 @@ export default function App() {
           )
         );
         setUserLinkCount(snap.userLinkCount);
+        if (typeof snap.onlineCount === 'number') {
+          setOnlineUsersCount(snap.onlineCount);
+        }
+        if (Array.isArray(snap.liveTvChannels)) {
+          setLiveTvChannels(snap.liveTvChannels);
+        }
       } catch (err) {
         console.error('Community sync error:', err);
       }
@@ -284,6 +308,55 @@ export default function App() {
     }, 30000);
     return () => clearInterval(interval);
   }, [refreshAuthStatus, refreshCommunity]);
+
+  // Live online user presence heartbeat
+  useEffect(() => {
+    if (!presenceTabIdRef.current) {
+      presenceTabIdRef.current = createPresenceTabId();
+    }
+    if (!presenceVisitorIdRef.current) {
+      presenceVisitorIdRef.current = getOrCreateVisitorId();
+    }
+    const tabId = presenceTabIdRef.current;
+    const visitorId = presenceVisitorIdRef.current;
+    let cancelled = false;
+
+    const sendPing = async () => {
+      try {
+        const count = await pingPresence(tabId, visitorId, authToken);
+        if (!cancelled) {
+          setOnlineUsersCount(count);
+        }
+      } catch {
+        // Ignore transient heartbeat errors
+      }
+    };
+
+    sendPing();
+    const heartbeatInterval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        sendPing();
+      }
+    }, 25000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        sendPing();
+      }
+    };
+    const handlePageHide = () => {
+      leavePresence(tabId);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      cancelled = true;
+      clearInterval(heartbeatInterval);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [authToken]);
 
   useEffect(() => {
     const cleanTitle = siteBranding.siteTitle.trim() || 'CineArchive';
@@ -471,10 +544,10 @@ export default function App() {
     }
   }, [typeFilter, loadCountdown]);
 
-  // Live API search when query has >= 2 chars (skipped on TV Countdown tab which filters countdown locally)
+  // Live API search when query has >= 2 chars (skipped on TV Countdown & Live TV tabs)
   useEffect(() => {
     const q = searchQuery.trim();
-    if (typeFilter === 'countdown' || q.length < 2) {
+    if (typeFilter === 'countdown' || typeFilter === 'livetv' || q.length < 2) {
       setSearchItems(null);
       setSearchLoading(false);
       return;
@@ -661,8 +734,30 @@ export default function App() {
     countdownVisibleCount
   );
 
+  const filteredLiveTvChannels = useMemo(() => {
+    let list = liveTvChannels;
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        (ch) =>
+          ch.name.toLowerCase().includes(q) ||
+          ch.category.toLowerCase().includes(q)
+      );
+    }
+    if (genreFilter !== 'all') {
+      list = list.filter((ch) => (ch.category || 'General') === genreFilter);
+    }
+    return list;
+  }, [liveTvChannels, searchQuery, genreFilter]);
+
   const availableGenres = useMemo(() => {
     const set = new Set<string>();
+    if (typeFilter === 'livetv') {
+      for (const ch of liveTvChannels) {
+        if (ch.category) set.add(ch.category);
+      }
+      return Array.from(set).sort((a, b) => a.localeCompare(b));
+    }
     if (
       typeFilter === 'movie' &&
       searchItems === null &&
@@ -707,6 +802,7 @@ export default function App() {
     allCombinedItems,
     communityCatalogItems,
     countdownItems,
+    liveTvChannels,
     movieCatalogGenres,
     searchItems,
     tvCatalogGenres,
@@ -890,10 +986,12 @@ export default function App() {
     showToast('Logged out.');
   }
 
-  function handleNavSelect(target: 'movie' | 'tv' | 'countdown') {
+  function handleNavSelect(target: 'movie' | 'tv' | 'countdown' | 'livetv') {
     setTypeFilter(target);
+    setGenreFilter('all');
     setVisibleCount(24);
     setCountdownVisibleCount(40);
+    setLiveTvVisibleCount(9);
     catalogSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
   }
 
@@ -1039,6 +1137,7 @@ export default function App() {
 
   async function handleSaveSiteBranding(branding: {
     siteTitle: string;
+    siteLogoUrl: string;
     heroEyebrow: string;
     heroHeadline: string;
     heroDescription: string;
@@ -1076,10 +1175,59 @@ export default function App() {
     showToast(isEmpty ? `${slotLabel} cleared.` : `${slotLabel} updated.`);
   }
 
+  async function handleCreateLiveTvChannel(channel: {
+    name: string;
+    streamUrl: string;
+    streamFormat: LiveStreamFormat;
+    category: string;
+    logoUrl: string;
+    sortOrder?: number;
+  }) {
+    if (!authToken || !user || !isAdmin) return;
+    await createLiveTvChannel(authToken, channel);
+    await refreshCommunity();
+    showToast(`Added Live TV channel "${channel.name}".`);
+  }
+
+  async function handleBulkImportLiveTvChannels(text: string, category?: string) {
+    if (!authToken || !user || !isAdmin) return { imported: 0, failed: 0 };
+    const res = await bulkImportLiveTvChannels(authToken, text, category);
+    setLiveTvChannels(res.channels);
+    await refreshCommunity();
+    showToast(`Imported ${res.imported} Live TV channel${res.imported === 1 ? '' : 's'}.`);
+    return { imported: res.imported, failed: res.failed };
+  }
+
+  async function handleUpdateLiveTvChannel(
+    id: string,
+    channel: {
+      name: string;
+      streamUrl: string;
+      streamFormat: LiveStreamFormat;
+      category: string;
+      logoUrl: string;
+      sortOrder?: number;
+    }
+  ) {
+    if (!authToken || !user || !isAdmin) return;
+    await updateLiveTvChannel(authToken, id, channel);
+    await refreshCommunity();
+    showToast(`Updated Live TV channel "${channel.name}".`);
+  }
+
+  async function handleDeleteLiveTvChannel(id: string) {
+    if (!authToken || !user || !isAdmin) return;
+    await deleteLiveTvChannel(authToken, id);
+    await refreshCommunity();
+    showToast('Removed Live TV channel.');
+  }
+
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
       <Header
         siteTitle={siteBranding.siteTitle}
+        siteLogoUrl={siteBranding.siteLogoUrl}
+        onlineUsersCount={onlineUsersCount}
         activeSection={typeFilter === 'community' ? 'movie' : typeFilter}
         onSelectNav={handleNavSelect}
         onOpenSubmit={() => {
@@ -1093,45 +1241,26 @@ export default function App() {
       <main className="flex-1">
         {/* Hero Split-Screen Editorial Section */}
         <section className="border-b border-zinc-800 bg-zinc-950">
-          <div className="max-w-[1440px] mx-auto px-6 lg:px-10 py-10 lg:py-16">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-              <div className="lg:col-span-6 flex flex-col justify-center">
+          <div className="max-w-[1440px] mx-auto px-6 lg:px-10 py-6 lg:py-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
+              <div className="lg:col-span-7 flex flex-col justify-center">
                 {siteBranding.heroEyebrow && (
-                  <p className="text-xs font-mono uppercase tracking-widest text-zinc-400 mb-4">
+                  <p className="text-[11px] font-mono uppercase tracking-widest text-zinc-400 mb-2.5">
                     {siteBranding.heroEyebrow}
                   </p>
                 )}
-                <h1
-                  className="font-serif font-semibold text-zinc-50 tracking-tight leading-[1.08] text-balance max-w-xl"
-                  style={{ fontSize: 'clamp(2.25rem, 4vw, 3.65rem)' }}
-                >
+                <h1 className="font-serif font-semibold text-2xl sm:text-3xl lg:text-4xl text-zinc-50 tracking-tight leading-[1.14] text-balance max-w-xl">
                   {siteBranding.heroHeadline ||
                     DEFAULT_SITE_BRANDING.heroHeadline}
                 </h1>
                 {siteBranding.heroDescription && (
-                  <p className="mt-5 text-base text-zinc-400 leading-relaxed max-w-xl">
+                  <p className="mt-3 text-sm text-zinc-400 leading-relaxed max-w-lg">
                     {siteBranding.heroDescription}
                   </p>
                 )}
-
-                <div className="mt-8 flex flex-wrap items-center gap-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSubmitPreselected(null);
-                      setSubmitInitialMode('existing');
-                      setSubmitInitialLinkType('stream');
-                      setSubmitModalOpen(true);
-                    }}
-                    className="inline-flex items-center gap-2 px-5 py-3 text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    Submit a Link
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                </div>
               </div>
 
-              <div className="lg:col-span-6">
+              <div className="lg:col-span-5">
                 <HeroAdSlot
                   ad={heroAd}
                   isAdmin={isAdmin}
@@ -1145,10 +1274,10 @@ export default function App() {
             </div>
 
             {/* 4-Column Operational Utility Strip */}
-            <div className="mt-10 pt-8 border-t border-zinc-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="mt-6 pt-5 border-t border-zinc-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               <div>
                 <p className="text-xs text-zinc-400 mb-1">Imported API Titles</p>
-                <p className="font-mono text-2xl font-medium tabular-nums text-zinc-50">
+                <p className="font-mono text-xl font-medium tabular-nums text-zinc-50">
                   {catalogLoading
                     ? '—'
                     : (
@@ -1273,20 +1402,37 @@ export default function App() {
                 <h2 className="font-serif text-2xl lg:text-3xl font-semibold text-zinc-50 tracking-tight">
                   {typeFilter === 'countdown'
                     ? 'TV Episode Countdown'
-                    : 'Movies & Television Catalog'}
+                    : typeFilter === 'livetv'
+                      ? 'Live TV Streams'
+                      : 'Movies & Television Catalog'}
                 </h2>
                 <p className="text-sm text-zinc-400 mt-1">
                   {typeFilter === 'countdown'
                     ? 'Upcoming broadcast and streaming episodes from TVMaze with live countdowns — click any show for details or submit a link.'
-                    : isUsingServerMovieCatalog
-                      ? `Showing ${visibleItems.length.toLocaleString()} of ${movieCatalogTotal.toLocaleString()} movies — click any title to view details or submit a link.`
-                      : isUsingServerTvCatalog
-                        ? `Showing ${visibleItems.length.toLocaleString()} of ${tvCatalogTotal.toLocaleString()} TV shows — click any title to view details or submit a link.`
-                        : 'Click any title to view full details or submit community links.'}
+                    : typeFilter === 'livetv'
+                      ? 'Embedded HLS (.m3u8) and MPEG-TS (.ts) live broadcast feeds arranged in a 3×3 viewing grid.'
+                      : isUsingServerMovieCatalog
+                        ? `Showing ${visibleItems.length.toLocaleString()} of ${movieCatalogTotal.toLocaleString()} movies — click any title to view details or submit a link.`
+                        : isUsingServerTvCatalog
+                          ? `Showing ${visibleItems.length.toLocaleString()} of ${tvCatalogTotal.toLocaleString()} TV shows — click any title to view details or submit a link.`
+                          : 'Click any title to view full details or submit community links.'}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+                {typeFilter === 'livetv' && isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModerationTab('livetv');
+                      setModerationOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-zinc-400 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                    Manage Live TV
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -1357,6 +1503,13 @@ export default function App() {
                           : 'TV Shows',
                     },
                     { id: 'countdown', label: 'TV Countdown' },
+                    {
+                      id: 'livetv',
+                      label:
+                        liveTvChannels.length > 0
+                          ? `Live TV (${liveTvChannels.length})`
+                          : 'Live TV',
+                    },
                     { id: 'community', label: 'With Links' },
                   ] as const
                 ).map((tab) => (
@@ -1370,6 +1523,7 @@ export default function App() {
                       setGenreFilter('all');
                       setVisibleCount(24);
                       setCountdownVisibleCount(40);
+                      setLiveTvVisibleCount(9);
                     }}
                     className={`px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       typeFilter === tab.id
@@ -1395,7 +1549,9 @@ export default function App() {
                     placeholder={
                       typeFilter === 'countdown'
                         ? 'Search countdown shows, episodes, or networks...'
-                        : 'Search live movie & TV APIs...'
+                        : typeFilter === 'livetv'
+                          ? 'Search Live TV channels or categories...'
+                          : 'Search live movie & TV APIs...'
                     }
                     aria-label="Search movies and TV shows"
                     className="w-full pl-9 pr-8 py-2 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
@@ -1415,10 +1571,12 @@ export default function App() {
                 <select
                   value={genreFilter}
                   onChange={(e) => setGenreFilter(e.target.value)}
-                  aria-label="Filter by genre"
+                  aria-label={typeFilter === 'livetv' ? 'Filter by category' : 'Filter by genre'}
                   className="px-3 py-2 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
                 >
-                  <option value="all">All Genres</option>
+                  <option value="all">
+                    {typeFilter === 'livetv' ? 'All Categories' : 'All Genres'}
+                  </option>
                   {availableGenres.map((g) => (
                     <option key={g} value={g}>
                       {g}
@@ -1475,7 +1633,18 @@ export default function App() {
               </div>
             </div>
 
-            {typeFilter === 'countdown' ? (
+            {typeFilter === 'livetv' ? (
+              <LiveTvSection
+                channels={filteredLiveTvChannels}
+                visibleCount={liveTvVisibleCount}
+                isAdmin={isAdmin}
+                onLoadMore={() => setLiveTvVisibleCount((prev) => prev + 9)}
+                onOpenAdminLiveTv={() => {
+                  setModerationTab('livetv');
+                  setModerationOpen(true);
+                }}
+              />
+            ) : typeFilter === 'countdown' ? (
               <>
                 <TvCountdownSection
                   items={visibleCountdownItems}
@@ -1843,6 +2012,7 @@ export default function App() {
         siteBranding={siteBranding}
         heroAd={heroAd}
         modalAd={modalAd}
+        liveTvChannels={liveTvChannels}
         onCatalogRefresh={() => loadCatalog(true)}
         onClose={() => setModerationOpen(false)}
         onModerateLink={handleModerateLink}
@@ -1852,6 +2022,10 @@ export default function App() {
         onSaveLinkSettings={handleSaveLinkSettings}
         onSaveSiteBranding={handleSaveSiteBranding}
         onSaveAdSlot={handleSaveAdSlot}
+        onCreateLiveTvChannel={handleCreateLiveTvChannel}
+        onBulkImportLiveTvChannels={handleBulkImportLiveTvChannels}
+        onUpdateLiveTvChannel={handleUpdateLiveTvChannel}
+        onDeleteLiveTvChannel={handleDeleteLiveTvChannel}
       />
 
       <ReportLinkModal
