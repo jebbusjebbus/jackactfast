@@ -27,7 +27,7 @@ export interface LinkSettingsRecord {
   updatedAt?: unknown;
 }
 
-export type AdSlotId = 'hero_top_right' | 'modal_320x100';
+export type AdSlotId = 'hero_top_right' | 'modal_320x100' | 'livetv_728x90';
 
 export interface HeroAdRecord {
   imageUrl: string;
@@ -234,4 +234,39 @@ export interface LiveTvChannelRecord {
   updatedAt: number;
 }
 
+export type ForumCategory = 'General' | 'TV' | 'Movies' | 'Live TV';
+
+export const FORUM_CATEGORIES: ForumCategory[] = [
+  'General',
+  'TV',
+  'Movies',
+  'Live TV',
+];
+
+export interface ForumThreadRecord {
+  id: string;
+  category: ForumCategory;
+  title: string;
+  body: string;
+  authorId: string;
+  authorHandle: string;
+  authorRole: MemberRole;
+  isPinned: boolean;
+  isLocked: boolean;
+  replyCount: number;
+  lastActivityAt: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ForumReplyRecord {
+  id: string;
+  threadId: string;
+  body: string;
+  authorId: string;
+  authorHandle: string;
+  authorRole: MemberRole;
+  createdAt: number;
+  updatedAt: number;
+}
 

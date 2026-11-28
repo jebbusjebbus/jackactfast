@@ -2260,10 +2260,11 @@ function getGlobalSettings() {
   };
 }
 
-type AdSlotId = 'hero_top_right' | 'modal_320x100';
+type AdSlotId = 'hero_top_right' | 'modal_320x100' | 'livetv_728x90';
 const VALID_AD_SLOT_IDS = new Set<AdSlotId>([
   'hero_top_right',
   'modal_320x100',
+  'livetv_728x90',
 ]);
 
 function getAdSlot(slotId: AdSlotId) {
@@ -2363,6 +2364,70 @@ function listLiveTvChannels() {
     )
     .all() as Array<Record<string, unknown>>;
   return rows.map(formatLiveTvChannelRow);
+}
+
+type ForumCategoryValue = 'General' | 'TV' | 'Movies' | 'Live TV';
+const VALID_FORUM_CATEGORIES = new Set<ForumCategoryValue>([
+  'General',
+  'TV',
+  'Movies',
+  'Live TV',
+]);
+
+function validateForumCategory(raw: unknown): ForumCategoryValue | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (VALID_FORUM_CATEGORIES.has(trimmed as ForumCategoryValue)) {
+    return trimmed as ForumCategoryValue;
+  }
+  return null;
+}
+
+function formatForumThreadRow(row: Record<string, unknown>) {
+  const cat = validateForumCategory(row.category) ?? 'General';
+  return {
+    id: String(row.id),
+    category: cat,
+    title: String(row.title || 'Untitled Thread'),
+    body: String(row.body || ''),
+    authorId: String(row.author_id || ''),
+    authorHandle: String(row.author_handle || 'Member'),
+    authorRole: String(row.author_role || 'submitter') as MemberRole,
+    isPinned: Boolean(Number(row.is_pinned || 0)),
+    isLocked: Boolean(Number(row.is_locked || 0)),
+    replyCount: Number(row.reply_count || 0),
+    lastActivityAt: Number(row.last_activity_at || row.created_at || 0),
+    createdAt: Number(row.created_at || 0),
+    updatedAt: Number(row.updated_at || 0),
+  };
+}
+
+function formatForumReplyRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    threadId: String(row.thread_id || ''),
+    body: String(row.body || ''),
+    authorId: String(row.author_id || ''),
+    authorHandle: String(row.author_handle || 'Member'),
+    authorRole: String(row.author_role || 'submitter') as MemberRole,
+    createdAt: Number(row.created_at || 0),
+    updatedAt: Number(row.updated_at || 0),
+  };
+}
+
+function listForumThreads(category?: ForumCategoryValue | null) {
+  const rows = category
+    ? (db
+        .prepare(
+          'SELECT * FROM forum_threads WHERE category = ? ORDER BY is_pinned DESC, last_activity_at DESC LIMIT 200'
+        )
+        .all(category) as Array<Record<string, unknown>>)
+    : (db
+        .prepare(
+          'SELECT * FROM forum_threads ORDER BY is_pinned DESC, last_activity_at DESC LIMIT 200'
+        )
+        .all() as Array<Record<string, unknown>>);
+  return rows.map(formatForumThreadRow);
 }
 
 function getUserLinkCount(uid: string): number {
@@ -2928,6 +2993,7 @@ async function startServer() {
         branding: getSiteBranding(),
         heroAd: getAdSlot('hero_top_right'),
         modalAd: getAdSlot('modal_320x100'),
+        liveTvAd: getAdSlot('livetv_728x90'),
         titles: titleRows.map(formatTitleRow),
         links: linkRows.map(formatLinkRow),
         votes: voteRows.map((v) => ({
@@ -2950,6 +3016,7 @@ async function startServer() {
         userLinkCount: viewer ? getUserLinkCount(viewer.uid) : 0,
         onlineCount: getOnlineUserCount(),
         liveTvChannels: listLiveTvChannels(),
+        forumThreads: listForumThreads(),
       });
     } catch (err) {
       console.error('Community snapshot error:', err);
@@ -4158,6 +4225,261 @@ async function startServer() {
     }
 
     res.json({ ok: true });
+  });
+
+  // Community Forum (Guests can read; only logged-in users can post)
+  app.get('/api/forum/threads', (req, res) => {
+    const category = validateForumCategory(req.query?.category);
+    res.json({
+      threads: listForumThreads(category),
+    });
+  });
+
+  app.get('/api/forum/threads/:id', (req, res) => {
+    const threadId = sanitizeText(req.params.id, 64);
+    const threadRow = db
+      .prepare('SELECT * FROM forum_threads WHERE id = ?')
+      .get(threadId) as Record<string, unknown> | undefined;
+
+    if (!threadRow) {
+      res.status(404).json({ error: 'Forum thread not found.' });
+      return;
+    }
+
+    const replyRows = db
+      .prepare(
+        'SELECT * FROM forum_replies WHERE thread_id = ? ORDER BY created_at ASC'
+      )
+      .all(threadId) as Array<Record<string, unknown>>;
+
+    res.json({
+      thread: formatForumThreadRow(threadRow),
+      replies: replyRows.map(formatForumReplyRow),
+    });
+  });
+
+  app.post('/api/forum/threads', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+
+    const category = validateForumCategory(req.body?.category);
+    if (!category) {
+      res.status(400).json({
+        error: 'Category must be one of: General, TV, Movies, Live TV.',
+      });
+      return;
+    }
+
+    const title = sanitizeText(req.body?.title, 140);
+    if (title.length < 3) {
+      res
+        .status(400)
+        .json({ error: 'Thread title must be 3–140 characters.' });
+      return;
+    }
+
+    const body = sanitizeText(req.body?.body, 4000);
+    if (body.length < 3) {
+      res
+        .status(400)
+        .json({ error: 'Thread message must be 3–4,000 characters.' });
+      return;
+    }
+
+    const id = generateId('frm');
+    const now = Date.now();
+    db.prepare(
+      `INSERT INTO forum_threads (
+         id, category, title, body, author_id, author_handle, author_role,
+         is_pinned, is_locked, reply_count, last_activity_at, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?, ?)`
+    ).run(
+      id,
+      category,
+      title,
+      body,
+      user.uid,
+      user.handle,
+      user.role,
+      now,
+      now,
+      now
+    );
+
+    const created = db
+      .prepare('SELECT * FROM forum_threads WHERE id = ?')
+      .get(id) as Record<string, unknown>;
+
+    res.status(201).json({
+      thread: formatForumThreadRow(created),
+    });
+  });
+
+  app.post('/api/forum/threads/:id/replies', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+
+    const threadId = sanitizeText(req.params.id, 64);
+    const body = sanitizeText(req.body?.body, 3000);
+    if (!body) {
+      res.status(400).json({ error: 'Reply message cannot be empty.' });
+      return;
+    }
+
+    const existing = db
+      .prepare('SELECT * FROM forum_threads WHERE id = ?')
+      .get(threadId) as Record<string, unknown> | undefined;
+
+    if (!existing) {
+      res.status(404).json({ error: 'Forum thread not found.' });
+      return;
+    }
+
+    const isMod = user.role === 'moderator' || user.role === 'admin';
+    if (Boolean(Number(existing.is_locked || 0)) && !isMod) {
+      res.status(403).json({ error: 'This thread is locked to new replies.' });
+      return;
+    }
+
+    const replyId = generateId('frp');
+    const now = Date.now();
+
+    const updatedThread = withImmediateTransaction(() => {
+      db.prepare(
+        `INSERT INTO forum_replies (
+           id, thread_id, body, author_id, author_handle, author_role, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(replyId, threadId, body, user.uid, user.handle, user.role, now, now);
+
+      db.prepare(
+        `UPDATE forum_threads
+         SET reply_count = (SELECT COUNT(*) FROM forum_replies WHERE thread_id = ?),
+             last_activity_at = ?,
+             updated_at = ?
+         WHERE id = ?`
+      ).run(threadId, now, now, threadId);
+
+      return db
+        .prepare('SELECT * FROM forum_threads WHERE id = ?')
+        .get(threadId) as Record<string, unknown>;
+    });
+
+    const createdReply = db
+      .prepare('SELECT * FROM forum_replies WHERE id = ?')
+      .get(replyId) as Record<string, unknown>;
+
+    res.status(201).json({
+      reply: formatForumReplyRow(createdReply),
+      thread: formatForumThreadRow(updatedThread),
+    });
+  });
+
+  app.patch('/api/forum/threads/:id', (req, res) => {
+    const mod = requireModerator(req, res);
+    if (!mod) return;
+
+    const threadId = sanitizeText(req.params.id, 64);
+    const existing = db
+      .prepare('SELECT * FROM forum_threads WHERE id = ?')
+      .get(threadId) as Record<string, unknown> | undefined;
+
+    if (!existing) {
+      res.status(404).json({ error: 'Forum thread not found.' });
+      return;
+    }
+
+    const isPinned =
+      typeof req.body?.isPinned === 'boolean'
+        ? req.body.isPinned
+          ? 1
+          : 0
+        : Number(existing.is_pinned || 0);
+    const isLocked =
+      typeof req.body?.isLocked === 'boolean'
+        ? req.body.isLocked
+          ? 1
+          : 0
+        : Number(existing.is_locked || 0);
+
+    db.prepare(
+      'UPDATE forum_threads SET is_pinned = ?, is_locked = ?, updated_at = ? WHERE id = ?'
+    ).run(isPinned, isLocked, Date.now(), threadId);
+
+    const updated = db
+      .prepare('SELECT * FROM forum_threads WHERE id = ?')
+      .get(threadId) as Record<string, unknown>;
+
+    res.json({
+      thread: formatForumThreadRow(updated),
+    });
+  });
+
+  app.delete('/api/forum/threads/:id', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+
+    const threadId = sanitizeText(req.params.id, 64);
+    const existing = db
+      .prepare('SELECT * FROM forum_threads WHERE id = ?')
+      .get(threadId) as Record<string, unknown> | undefined;
+
+    if (!existing) {
+      res.status(404).json({ error: 'Forum thread not found.' });
+      return;
+    }
+
+    const isMod = user.role === 'moderator' || user.role === 'admin';
+    if (String(existing.author_id) !== user.uid && !isMod) {
+      res.status(403).json({ error: 'You can only delete your own threads.' });
+      return;
+    }
+
+    withImmediateTransaction(() => {
+      db.prepare('DELETE FROM forum_replies WHERE thread_id = ?').run(threadId);
+      db.prepare('DELETE FROM forum_threads WHERE id = ?').run(threadId);
+    });
+
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/forum/replies/:id', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+
+    const replyId = sanitizeText(req.params.id, 64);
+    const existing = db
+      .prepare('SELECT * FROM forum_replies WHERE id = ?')
+      .get(replyId) as Record<string, unknown> | undefined;
+
+    if (!existing) {
+      res.status(404).json({ error: 'Forum reply not found.' });
+      return;
+    }
+
+    const isMod = user.role === 'moderator' || user.role === 'admin';
+    if (String(existing.author_id) !== user.uid && !isMod) {
+      res.status(403).json({ error: 'You can only delete your own replies.' });
+      return;
+    }
+
+    const threadId = String(existing.thread_id || '');
+    const updatedThread = withImmediateTransaction(() => {
+      db.prepare('DELETE FROM forum_replies WHERE id = ?').run(replyId);
+      db.prepare(
+        `UPDATE forum_threads
+         SET reply_count = (SELECT COUNT(*) FROM forum_replies WHERE thread_id = ?),
+             updated_at = ?
+         WHERE id = ?`
+      ).run(threadId, Date.now(), threadId);
+      return db
+        .prepare('SELECT * FROM forum_threads WHERE id = ?')
+        .get(threadId) as Record<string, unknown> | undefined;
+    });
+
+    res.json({
+      ok: true,
+      thread: updatedThread ? formatForumThreadRow(updatedThread) : null,
+    });
   });
 
   // Admin TVMaze Full Index Sync & URL Batch Import

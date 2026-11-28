@@ -3,6 +3,9 @@ import type {
   AuthStatus,
   AuthUser,
   CatalogItem,
+  ForumCategory,
+  ForumReplyRecord,
+  ForumThreadRecord,
   HeroAdRecord,
   LinkCategory,
   LinkReportRecord,
@@ -50,6 +53,7 @@ export interface CommunitySnapshot {
   branding?: SiteBrandingRecord;
   heroAd?: HeroAdRecord;
   modalAd?: HeroAdRecord;
+  liveTvAd?: HeroAdRecord;
   titles: SubmittedTitleRecord[];
   links: MediaLinkRecord[];
   votes: LinkVoteRecord[];
@@ -58,6 +62,7 @@ export interface CommunitySnapshot {
   userLinkCount: number;
   onlineCount?: number;
   liveTvChannels?: LiveTvChannelRecord[];
+  forumThreads?: ForumThreadRecord[];
 }
 
 export interface AuthSessionResponse {
@@ -776,6 +781,102 @@ export async function deleteLiveTvChannel(
 ): Promise<void> {
   await apiRequest<{ ok: boolean }>(
     `/api/admin/live-tv/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+      token,
+    }
+  );
+}
+
+export async function fetchForumThreads(
+  category?: ForumCategory
+): Promise<ForumThreadRecord[]> {
+  const qs = category ? `?category=${encodeURIComponent(category)}` : '';
+  const res = await apiRequest<{ threads: ForumThreadRecord[] }>(
+    `/api/forum/threads${qs}`
+  );
+  return res.threads;
+}
+
+export async function fetchForumThreadDetail(threadId: string): Promise<{
+  thread: ForumThreadRecord;
+  replies: ForumReplyRecord[];
+}> {
+  return apiRequest<{
+    thread: ForumThreadRecord;
+    replies: ForumReplyRecord[];
+  }>(`/api/forum/threads/${encodeURIComponent(threadId)}`);
+}
+
+export async function createForumThread(
+  token: string,
+  input: {
+    category: ForumCategory;
+    title: string;
+    body: string;
+  }
+): Promise<ForumThreadRecord> {
+  const res = await apiRequest<{ thread: ForumThreadRecord }>(
+    '/api/forum/threads',
+    {
+      method: 'POST',
+      token,
+      body: input,
+    }
+  );
+  return res.thread;
+}
+
+export async function createForumReply(
+  token: string,
+  threadId: string,
+  body: string
+): Promise<{ reply: ForumReplyRecord; thread: ForumThreadRecord }> {
+  return apiRequest<{ reply: ForumReplyRecord; thread: ForumThreadRecord }>(
+    `/api/forum/threads/${encodeURIComponent(threadId)}/replies`,
+    {
+      method: 'POST',
+      token,
+      body: { body },
+    }
+  );
+}
+
+export async function updateForumThreadModeration(
+  token: string,
+  threadId: string,
+  patch: { isPinned?: boolean; isLocked?: boolean }
+): Promise<ForumThreadRecord> {
+  const res = await apiRequest<{ thread: ForumThreadRecord }>(
+    `/api/forum/threads/${encodeURIComponent(threadId)}`,
+    {
+      method: 'PATCH',
+      token,
+      body: patch,
+    }
+  );
+  return res.thread;
+}
+
+export async function deleteForumThread(
+  token: string,
+  threadId: string
+): Promise<void> {
+  await apiRequest<{ ok: boolean }>(
+    `/api/forum/threads/${encodeURIComponent(threadId)}`,
+    {
+      method: 'DELETE',
+      token,
+    }
+  );
+}
+
+export async function deleteForumReply(
+  token: string,
+  replyId: string
+): Promise<{ ok: boolean; thread: ForumThreadRecord | null }> {
+  return apiRequest<{ ok: boolean; thread: ForumThreadRecord | null }>(
+    `/api/forum/replies/${encodeURIComponent(replyId)}`,
     {
       method: 'DELETE',
       token,

@@ -121,6 +121,10 @@ db.exec(`
     id, image_url, target_url, title, subtitle, cta_label, updated_by, updated_at
   ) VALUES ('modal_320x100', '', '', '', '', '', 'system', 0);
 
+  INSERT OR IGNORE INTO ad_slots (
+    id, image_url, target_url, title, subtitle, cta_label, updated_by, updated_at
+  ) VALUES ('livetv_728x90', '', '', '', '', '', 'system', 0);
+
   CREATE TABLE IF NOT EXISTS link_reports (
     id TEXT PRIMARY KEY,
     link_id TEXT NOT NULL,
@@ -254,6 +258,38 @@ db.exec(`
   );
 
   CREATE INDEX IF NOT EXISTS idx_live_tv_channels_order ON live_tv_channels(sort_order ASC, created_at DESC);
+
+  CREATE TABLE IF NOT EXISTS forum_threads (
+    id TEXT PRIMARY KEY,
+    category TEXT NOT NULL CHECK(category IN ('General', 'TV', 'Movies', 'Live TV')),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    author_id TEXT NOT NULL,
+    author_handle TEXT NOT NULL,
+    author_role TEXT NOT NULL DEFAULT 'submitter',
+    is_pinned INTEGER NOT NULL DEFAULT 0,
+    is_locked INTEGER NOT NULL DEFAULT 0,
+    reply_count INTEGER NOT NULL DEFAULT 0,
+    last_activity_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_forum_threads_order ON forum_threads(is_pinned DESC, last_activity_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_forum_threads_category ON forum_threads(category, is_pinned DESC, last_activity_at DESC);
+
+  CREATE TABLE IF NOT EXISTS forum_replies (
+    id TEXT PRIMARY KEY,
+    thread_id TEXT NOT NULL,
+    body TEXT NOT NULL,
+    author_id TEXT NOT NULL,
+    author_handle TEXT NOT NULL,
+    author_role TEXT NOT NULL DEFAULT 'submitter',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_forum_replies_thread ON forum_replies(thread_id, created_at ASC);
 `);
 
 // Safe schema migration for pre-existing SQLite databases

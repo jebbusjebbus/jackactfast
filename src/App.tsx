@@ -45,6 +45,7 @@ import {
   DEFAULT_LINK_SETTINGS,
   DEFAULT_SITE_BRANDING,
 } from './lib/validation';
+import { FORUM_CATEGORIES } from './types/media';
 import type {
   AdSlotId,
   AuthStatus,
@@ -52,6 +53,7 @@ import type {
   CatalogItem,
   CountdownShowFilter,
   CountdownSourceFilter,
+  ForumThreadRecord,
   HeroAdRecord,
   LinkCategory,
   LinkReportRecord,
@@ -73,6 +75,7 @@ import { HeroAdSlot } from './components/HeroAdSlot';
 import { MediaCard } from './components/MediaCard';
 import { TvCountdownSection } from './components/TvCountdownSection';
 import { LiveTvSection } from './components/LiveTvSection';
+import { ForumSection } from './components/ForumSection';
 import { TitleDetailModal } from './components/TitleDetailModal';
 import { SubmitModal } from './components/SubmitModal';
 import { ModerationConsoleModal } from './components/ModerationConsoleModal';
@@ -87,7 +90,7 @@ const EMPTY_HERO_AD: HeroAdRecord = {
   ctaLabel: '',
 };
 
-type TypeFilter = 'movie' | 'tv' | 'countdown' | 'livetv' | 'community';
+type TypeFilter = 'movie' | 'tv' | 'countdown' | 'livetv' | 'forum' | 'community';
 type SortMode = 'featured' | 'year' | 'rating' | 'links';
 
 export default function App() {
@@ -109,6 +112,7 @@ export default function App() {
   );
   const [heroAd, setHeroAd] = useState<HeroAdRecord>(EMPTY_HERO_AD);
   const [modalAd, setModalAd] = useState<HeroAdRecord>(EMPTY_HERO_AD);
+  const [liveTvAd, setLiveTvAd] = useState<HeroAdRecord>(EMPTY_HERO_AD);
   const [titleCounters, setTitleCounters] = useState<Map<string, number>>(
     () => new Map()
   );
@@ -172,6 +176,9 @@ export default function App() {
   const [liveTvChannels, setLiveTvChannels] = useState<LiveTvChannelRecord[]>([]);
   const [liveTvVisibleCount, setLiveTvVisibleCount] = useState(9);
 
+  // Community Forum state
+  const [forumThreads, setForumThreads] = useState<ForumThreadRecord[]>([]);
+
   // Modals & notifications
   const [selectedTitle, setSelectedTitle] = useState<CatalogItem | null>(null);
   const [reportTargetLink, setReportTargetLink] = useState<MediaLinkRecord | null>(null);
@@ -229,6 +236,7 @@ export default function App() {
         setSiteBranding(snap.branding ?? DEFAULT_SITE_BRANDING);
         setHeroAd(snap.heroAd ?? EMPTY_HERO_AD);
         setModalAd(snap.modalAd ?? EMPTY_HERO_AD);
+        setLiveTvAd(snap.liveTvAd ?? EMPTY_HERO_AD);
         setSubmittedTitles(snap.titles);
         setMediaLinks(snap.links);
         setLinkVotes(snap.votes);
@@ -244,6 +252,9 @@ export default function App() {
         }
         if (Array.isArray(snap.liveTvChannels)) {
           setLiveTvChannels(snap.liveTvChannels);
+        }
+        if (Array.isArray(snap.forumThreads)) {
+          setForumThreads(snap.forumThreads);
         }
       } catch (err) {
         console.error('Community sync error:', err);
@@ -752,6 +763,9 @@ export default function App() {
 
   const availableGenres = useMemo(() => {
     const set = new Set<string>();
+    if (typeFilter === 'forum') {
+      return [...FORUM_CATEGORIES];
+    }
     if (typeFilter === 'livetv') {
       for (const ch of liveTvChannels) {
         if (ch.category) set.add(ch.category);
@@ -986,7 +1000,9 @@ export default function App() {
     showToast('Logged out.');
   }
 
-  function handleNavSelect(target: 'movie' | 'tv' | 'countdown' | 'livetv') {
+  function handleNavSelect(
+    target: 'movie' | 'tv' | 'countdown' | 'livetv' | 'forum'
+  ) {
     setTypeFilter(target);
     setGenreFilter('all');
     setVisibleCount(24);
@@ -1164,6 +1180,8 @@ export default function App() {
     const updated = await saveAdSlot(authToken, slotId, ad);
     if (slotId === 'modal_320x100') {
       setModalAd(updated);
+    } else if (slotId === 'livetv_728x90') {
+      setLiveTvAd(updated);
     } else {
       setHeroAd(updated);
     }
@@ -1171,7 +1189,11 @@ export default function App() {
     const isEmpty =
       !updated.imageUrl && !updated.title && !updated.subtitle && !updated.ctaLabel;
     const slotLabel =
-      slotId === 'modal_320x100' ? '500×100 ad slot' : 'Hero ad slot';
+      slotId === 'modal_320x100'
+        ? '500×100 ad slot'
+        : slotId === 'livetv_728x90'
+          ? 'Live TV 728×90 ad slot'
+          : 'Hero ad slot';
     showToast(isEmpty ? `${slotLabel} cleared.` : `${slotLabel} updated.`);
   }
 
@@ -1408,19 +1430,23 @@ export default function App() {
                     ? 'TV Episode Countdown'
                     : typeFilter === 'livetv'
                       ? 'Live TV Streams'
-                      : 'Movies & Television Catalog'}
+                      : typeFilter === 'forum'
+                        ? 'Community Forum'
+                        : 'Movies & Television Catalog'}
                 </h2>
-                <p className="text-sm text-zinc-400 mt-1">
-                  {typeFilter === 'countdown'
-                    ? 'Upcoming broadcast and streaming episodes from TVMaze with live countdowns — click any show for details or submit a link.'
-                    : typeFilter === 'livetv'
-                      ? 'Embedded HLS (.m3u8) and MPEG-TS (.ts) live broadcast feeds arranged in a 3×3 viewing grid.'
-                      : isUsingServerMovieCatalog
-                        ? `Showing ${visibleItems.length.toLocaleString()} of ${movieCatalogTotal.toLocaleString()} movies — click any title to view details or submit a link.`
-                        : isUsingServerTvCatalog
-                          ? `Showing ${visibleItems.length.toLocaleString()} of ${tvCatalogTotal.toLocaleString()} TV shows — click any title to view details or submit a link.`
-                          : 'Click any title to view full details or submit community links.'}
-                </p>
+                {typeFilter !== 'livetv' && (
+                  <p className="text-sm text-zinc-400 mt-1">
+                    {typeFilter === 'countdown'
+                      ? 'Upcoming broadcast and streaming episodes from TVMaze with live countdowns — click any show for details or submit a link.'
+                      : typeFilter === 'forum'
+                        ? 'Discuss General, TV, Movies, and Live TV topics. Guests can read all threads; logged-in members can post and reply.'
+                        : isUsingServerMovieCatalog
+                          ? `Showing ${visibleItems.length.toLocaleString()} of ${movieCatalogTotal.toLocaleString()} movies — click any title to view details or submit a link.`
+                          : isUsingServerTvCatalog
+                            ? `Showing ${visibleItems.length.toLocaleString()} of ${tvCatalogTotal.toLocaleString()} TV shows — click any title to view details or submit a link.`
+                            : 'Click any title to view full details or submit community links.'}
+                  </p>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
@@ -1514,6 +1540,13 @@ export default function App() {
                           ? `Live TV (${liveTvChannels.length})`
                           : 'Live TV',
                     },
+                    {
+                      id: 'forum',
+                      label:
+                        forumThreads.length > 0
+                          ? `Forum (${forumThreads.length})`
+                          : 'Forum',
+                    },
                     { id: 'community', label: 'With Links' },
                   ] as const
                 ).map((tab) => (
@@ -1555,7 +1588,9 @@ export default function App() {
                         ? 'Search countdown shows, episodes, or networks...'
                         : typeFilter === 'livetv'
                           ? 'Search Live TV channels or categories...'
-                          : 'Search live movie & TV APIs...'
+                          : typeFilter === 'forum'
+                            ? 'Search forum topics or posts...'
+                            : 'Search live movie & TV APIs...'
                     }
                     aria-label="Search movies and TV shows"
                     className="w-full pl-9 pr-8 py-2 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
@@ -1575,11 +1610,17 @@ export default function App() {
                 <select
                   value={genreFilter}
                   onChange={(e) => setGenreFilter(e.target.value)}
-                  aria-label={typeFilter === 'livetv' ? 'Filter by category' : 'Filter by genre'}
+                  aria-label={
+                    typeFilter === 'livetv' || typeFilter === 'forum'
+                      ? 'Filter by category'
+                      : 'Filter by genre'
+                  }
                   className="px-3 py-2 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
                 >
                   <option value="all">
-                    {typeFilter === 'livetv' ? 'All Categories' : 'All Genres'}
+                    {typeFilter === 'livetv' || typeFilter === 'forum'
+                      ? 'All Categories'
+                      : 'All Genres'}
                   </option>
                   {availableGenres.map((g) => (
                     <option key={g} value={g}>
@@ -1588,7 +1629,7 @@ export default function App() {
                   ))}
                 </select>
 
-                {typeFilter === 'countdown' ? (
+                {typeFilter === 'forum' ? null : typeFilter === 'countdown' ? (
                   <>
                     <select
                       value={countdownSource}
@@ -1637,14 +1678,33 @@ export default function App() {
               </div>
             </div>
 
-            {typeFilter === 'livetv' ? (
+            {typeFilter === 'forum' ? (
+              <ForumSection
+                threads={forumThreads}
+                selectedCategory={genreFilter}
+                searchQuery={searchQuery}
+                user={user}
+                role={currentRole}
+                authToken={authToken}
+                onSelectCategory={(cat) => setGenreFilter(cat)}
+                onOpenAuth={openAuthModal}
+                onThreadsChanged={() => refreshCommunity()}
+                onToast={showToast}
+              />
+            ) : typeFilter === 'livetv' ? (
               <LiveTvSection
                 channels={filteredLiveTvChannels}
                 visibleCount={liveTvVisibleCount}
                 isAdmin={isAdmin}
+                liveTvAd={liveTvAd}
                 onLoadMore={() => setLiveTvVisibleCount((prev) => prev + 9)}
                 onOpenAdminLiveTv={() => {
                   setModerationTab('livetv');
+                  setModerationOpen(true);
+                }}
+                onConfigureAd={() => {
+                  setModerationTab('ad');
+                  setModerationAdSlot('livetv_728x90');
                   setModerationOpen(true);
                 }}
               />
@@ -2016,6 +2076,7 @@ export default function App() {
         siteBranding={siteBranding}
         heroAd={heroAd}
         modalAd={modalAd}
+        liveTvAd={liveTvAd}
         liveTvChannels={liveTvChannels}
         onCatalogRefresh={() => loadCatalog(true)}
         onClose={() => setModerationOpen(false)}

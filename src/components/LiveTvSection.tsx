@@ -5,8 +5,10 @@ import Hls from 'hls.js';
 import mpegts from 'mpegts.js';
 import {
   AlertCircle,
+  ArrowUpRight,
   ExternalLink,
   Maximize2,
+  Megaphone,
   Play,
   Radio,
   RotateCw,
@@ -16,9 +18,10 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { LiveTvChannelRecord } from '../types/media';
+import type { HeroAdRecord, LiveTvChannelRecord } from '../types/media';
 import {
   detectLiveStreamKind,
+  isRenderableHref,
   isRenderableLiveStreamUrl,
   isRenderableLogoSrc,
 } from '../lib/validation';
@@ -584,49 +587,247 @@ function LiveTvTile({
   );
 }
 
+const EMPTY_LIVE_TV_AD: HeroAdRecord = {
+  imageUrl: '',
+  targetUrl: '',
+  title: '',
+  subtitle: '',
+  ctaLabel: '',
+};
+
+function LiveTvLeaderboardAd({
+  ad,
+  isAdmin,
+  onConfigureAd,
+}: {
+  ad: HeroAdRecord;
+  isAdmin: boolean;
+  onConfigureAd?: () => void;
+}) {
+  const safeImageUrl = isRenderableHref(ad.imageUrl);
+  const safeTargetUrl = isRenderableHref(ad.targetUrl);
+  const hasCopy = Boolean(
+    ad.title.trim() || ad.subtitle.trim() || ad.ctaLabel.trim()
+  );
+  const isConfigured = Boolean(safeImageUrl || hasCopy);
+
+  if (safeImageUrl) {
+    const bannerInner = (
+      <div className="relative w-[728px] max-w-full h-[90px] overflow-hidden bg-zinc-950 border border-zinc-800 flex items-center justify-center group">
+        <img
+          src={safeImageUrl}
+          alt={ad.title || 'Sponsored advertisement'}
+          referrerPolicy="no-referrer"
+          className="max-w-full max-h-full w-full h-full object-contain"
+        />
+        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider bg-zinc-950/85 text-zinc-300 border border-zinc-700/80">
+          Sponsored
+        </span>
+        {(ad.title || ad.ctaLabel) && (
+          <div className="absolute inset-x-0 bottom-0 px-3 py-1 flex items-center justify-between gap-2 bg-gradient-to-t from-black/75 to-transparent">
+            {ad.title && (
+              <span className="text-xs font-medium text-white truncate">
+                {ad.title}
+              </span>
+            )}
+            {ad.ctaLabel && (
+              <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium bg-blue-600 text-white whitespace-nowrap">
+                {ad.ctaLabel}
+                {safeTargetUrl && (
+                  <ArrowUpRight className="w-2.5 h-2.5" aria-hidden="true" />
+                )}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    );
+
+    return (
+      <div className="w-full flex justify-center py-1">
+        <div className="relative w-[728px] max-w-full h-[90px]">
+          {safeTargetUrl ? (
+            <a
+              href={safeTargetUrl}
+              target="_blank"
+              rel="noopener noreferrer sponsored"
+              aria-label={
+                ad.title ? `Sponsored: ${ad.title}` : 'Sponsored advertisement'
+              }
+              className="block w-full h-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+            >
+              {bannerInner}
+            </a>
+          ) : (
+            bannerInner
+          )}
+          {isAdmin && onConfigureAd && (
+            <button
+              type="button"
+              onClick={onConfigureAd}
+              aria-label="Edit 728x90 Live TV ad slot"
+              className="absolute top-1.5 right-1.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium bg-zinc-950/90 text-zinc-200 border border-zinc-700 hover:border-zinc-400 cursor-pointer"
+            >
+              <Settings2 className="w-2.5 h-2.5" aria-hidden="true" />
+              Edit Ad
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (isConfigured) {
+    const cardInner = (
+      <div className="w-full h-full bg-zinc-900 border border-zinc-800 px-4 py-2.5 flex items-center justify-between gap-4 group hover:border-zinc-700 transition-colors">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 mb-0.5">
+            <span className="px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider bg-zinc-950 text-zinc-400 border border-zinc-800">
+              Sponsored
+            </span>
+            {ad.title && (
+              <p className="text-sm font-semibold text-zinc-100 truncate">
+                {ad.title}
+              </p>
+            )}
+          </div>
+          {ad.subtitle && (
+            <p className="text-xs text-zinc-400 truncate">{ad.subtitle}</p>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {ad.ctaLabel && (
+            <span className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-blue-600 text-white group-hover:bg-blue-500 transition-colors whitespace-nowrap">
+              {ad.ctaLabel}
+              {safeTargetUrl && (
+                <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+              )}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+
+    return (
+      <div className="w-full flex justify-center py-1">
+        <div className="relative w-[728px] max-w-full h-[90px]">
+          {safeTargetUrl ? (
+            <a
+              href={safeTargetUrl}
+              target="_blank"
+              rel="noopener noreferrer sponsored"
+              className="block w-full h-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+            >
+              {cardInner}
+            </a>
+          ) : (
+            cardInner
+          )}
+          {isAdmin && onConfigureAd && (
+            <button
+              type="button"
+              onClick={onConfigureAd}
+              aria-label="Edit 728x90 Live TV ad slot"
+              className="absolute top-1.5 right-1.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium bg-zinc-950/90 text-zinc-200 border border-zinc-700 hover:border-zinc-400 cursor-pointer"
+            >
+              <Settings2 className="w-2.5 h-2.5" aria-hidden="true" />
+              Edit Ad
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full flex justify-center py-1">
+      <div className="w-[728px] max-w-full h-[90px] border border-dashed border-zinc-700 bg-zinc-900/50 px-4 py-2.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-8 h-8 shrink-0 flex items-center justify-center bg-zinc-950 border border-zinc-800 text-zinc-400">
+            <Megaphone className="w-4 h-4" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+              Ad Space · 728×90
+            </p>
+            <p className="text-xs font-medium text-zinc-200 truncate">
+              Live TV Leaderboard Placement
+            </p>
+          </div>
+        </div>
+        {isAdmin && onConfigureAd && (
+          <button
+            type="button"
+            onClick={onConfigureAd}
+            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-zinc-100 text-zinc-950 hover:bg-white transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Settings2 className="w-3 h-3" aria-hidden="true" />
+            Configure Ad
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 interface LiveTvSectionProps {
   channels: LiveTvChannelRecord[];
   visibleCount: number;
   isAdmin: boolean;
+  liveTvAd?: HeroAdRecord;
   onLoadMore: () => void;
   onOpenAdminLiveTv: () => void;
+  onConfigureAd?: () => void;
 }
 
 export function LiveTvSection({
   channels,
   visibleCount,
   isAdmin,
+  liveTvAd = EMPTY_LIVE_TV_AD,
   onLoadMore,
   onOpenAdminLiveTv,
+  onConfigureAd,
 }: LiveTvSectionProps) {
   const [globalPlayNonce, setGlobalPlayNonce] = useState(0);
   const [globalStopNonce, setGlobalStopNonce] = useState(0);
 
   const visibleChannels = channels.slice(0, visibleCount);
+  const firstRowChannels = visibleChannels.slice(0, 3);
+  const remainingRowChannels = visibleChannels.slice(3);
   const remainingCount = Math.max(0, channels.length - visibleChannels.length);
 
   if (channels.length === 0) {
     return (
-      <div className="bg-zinc-900 border border-zinc-800 p-10 text-center">
-        <div className="w-11 h-11 mx-auto mb-3 flex items-center justify-center bg-zinc-950 border border-zinc-800 text-zinc-400">
-          <Radio className="w-5 h-5" aria-hidden="true" />
+      <div className="space-y-6">
+        <div className="bg-zinc-900 border border-zinc-800 p-10 text-center">
+          <div className="w-11 h-11 mx-auto mb-3 flex items-center justify-center bg-zinc-950 border border-zinc-800 text-zinc-400">
+            <Radio className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <h3 className="font-serif text-lg font-semibold text-zinc-100">
+            No Live TV Channels Configured
+          </h3>
+          <p className="text-sm text-zinc-400 mt-1.5 max-w-md mx-auto">
+            Admins can add `.m3u8` (HLS) and `.ts` (MPEG-TS) broadcast stream URLs to populate this 3×3 live channel grid.
+          </p>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdminLiveTv}
+              className="mt-5 inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-blue-600 text-white hover:bg-blue-500 transition-colors cursor-pointer"
+            >
+              <Settings2 className="w-3.5 h-3.5" aria-hidden="true" />
+              Add Live TV Streams in Admin Console
+            </button>
+          )}
         </div>
-        <h3 className="font-serif text-lg font-semibold text-zinc-100">
-          No Live TV Channels Configured
-        </h3>
-        <p className="text-sm text-zinc-400 mt-1.5 max-w-md mx-auto">
-          Admins can add `.m3u8` (HLS) and `.ts` (MPEG-TS) broadcast stream URLs to populate this 3×3 live channel grid.
-        </p>
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={onOpenAdminLiveTv}
-            className="mt-5 inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-blue-600 text-white hover:bg-blue-500 transition-colors cursor-pointer"
-          >
-            <Settings2 className="w-3.5 h-3.5" aria-hidden="true" />
-            Add Live TV Streams in Admin Console
-          </button>
-        )}
+
+        <LiveTvLeaderboardAd
+          ad={liveTvAd}
+          isAdmin={isAdmin}
+          onConfigureAd={onConfigureAd}
+        />
       </div>
     );
   }
@@ -666,9 +867,9 @@ export function LiveTvSection({
         </div>
       </div>
 
-      {/* 3 × 3 Grid of Embedded Stream Containers */}
+      {/* Row 1 of 3 × 3 Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {visibleChannels.map((channel) => (
+        {firstRowChannels.map((channel) => (
           <LiveTvTile
             key={channel.id}
             channel={channel}
@@ -677,6 +878,27 @@ export function LiveTvSection({
           />
         ))}
       </div>
+
+      {/* 728×90 Ad Space Between Row 1 and Row 2 */}
+      <LiveTvLeaderboardAd
+        ad={liveTvAd}
+        isAdmin={isAdmin}
+        onConfigureAd={onConfigureAd}
+      />
+
+      {/* Row 2+ of 3 × 3 Grid */}
+      {remainingRowChannels.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {remainingRowChannels.map((channel) => (
+            <LiveTvTile
+              key={channel.id}
+              channel={channel}
+              globalPlayNonce={globalPlayNonce}
+              globalStopNonce={globalStopNonce}
+            />
+          ))}
+        </div>
+      )}
 
       {remainingCount > 0 && (
         <div className="pt-4 flex items-center justify-center">

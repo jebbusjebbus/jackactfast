@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Users } from 'lucide-react';
 import { isRenderableLogoSrc } from '../lib/validation';
 
@@ -6,8 +6,10 @@ interface HeaderProps {
   siteTitle?: string;
   siteLogoUrl?: string;
   onlineUsersCount?: number | null;
-  activeSection: 'movie' | 'tv' | 'countdown' | 'livetv';
-  onSelectNav: (target: 'movie' | 'tv' | 'countdown' | 'livetv') => void;
+  activeSection: 'movie' | 'tv' | 'countdown' | 'livetv' | 'forum';
+  onSelectNav: (
+    target: 'movie' | 'tv' | 'countdown' | 'livetv' | 'forum'
+  ) => void;
   onOpenSubmit: () => void;
 }
 
@@ -27,13 +29,14 @@ export function Header({
   }, [siteLogoUrl]);
 
   const navItems: Array<{
-    id: 'movie' | 'tv' | 'countdown' | 'livetv';
+    id: 'movie' | 'tv' | 'countdown' | 'livetv' | 'forum';
     label: string;
   }> = [
     { id: 'movie', label: 'Movies' },
     { id: 'tv', label: 'TV Shows' },
     { id: 'countdown', label: 'TV Countdown' },
     { id: 'livetv', label: 'Live TV' },
+    { id: 'forum', label: 'Forum' },
   ];
 
   return (
@@ -60,7 +63,7 @@ export function Header({
           <span>{siteTitle || 'CineArchive'}</span>
         </a>
 
-        {/* Zone 2: 5 concise single-line navigation links */}
+        {/* Zone 2: Concise single-line navigation links */}
         <nav
           aria-label="Primary navigation"
           className="hidden md:flex items-center gap-7 text-sm font-medium"
@@ -68,35 +71,40 @@ export function Header({
           {navItems.map((item) => {
             const isActive = activeSection === item.id;
             return (
-              <a
-                key={item.id}
-                href={`#${item.id}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  onSelectNav(item.id);
-                }}
-                className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
-                  isActive
-                    ? 'border-blue-500 text-zinc-50'
-                    : 'border-transparent text-zinc-400 hover:text-zinc-100 hover:border-zinc-700'
-                }`}
-              >
-                {item.label}
-              </a>
+              <Fragment key={item.id}>
+                <a
+                  href={`#${item.id}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onSelectNav(item.id);
+                  }}
+                  className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+                    isActive
+                      ? 'border-blue-500 text-zinc-50'
+                      : 'border-transparent text-zinc-400 hover:text-zinc-100 hover:border-zinc-700'
+                  }`}
+                >
+                  {item.label}
+                </a>
+                {item.id === 'countdown' &&
+                  typeof onlineUsersCount === 'number' && (
+                    <span
+                      aria-label={`${onlineUsersCount.toLocaleString()} users online`}
+                      className="inline-flex items-center gap-1.5 text-zinc-400 py-1 whitespace-nowrap shrink-0"
+                    >
+                      <Users
+                        className="w-3.5 h-3.5 text-zinc-500"
+                        aria-hidden="true"
+                      />
+                      <span className="font-mono tabular-nums text-zinc-200">
+                        {onlineUsersCount.toLocaleString()}
+                      </span>
+                      <span>online</span>
+                    </span>
+                  )}
+              </Fragment>
             );
           })}
-          {typeof onlineUsersCount === 'number' && (
-            <span
-              aria-label={`${onlineUsersCount.toLocaleString()} users online`}
-              className="inline-flex items-center gap-1.5 text-zinc-400 py-1 whitespace-nowrap shrink-0"
-            >
-              <Users className="w-3.5 h-3.5 text-zinc-500" aria-hidden="true" />
-              <span className="font-mono tabular-nums text-zinc-200">
-                {onlineUsersCount.toLocaleString()}
-              </span>
-              <span>online</span>
-            </span>
-          )}
         </nav>
 
         {/* Zone 3: 1 primary action */}

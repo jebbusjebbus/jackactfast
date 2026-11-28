@@ -76,6 +76,7 @@ interface ModerationConsoleModalProps {
   siteBranding: SiteBrandingRecord;
   heroAd: HeroAdRecord;
   modalAd: HeroAdRecord;
+  liveTvAd: HeroAdRecord;
   liveTvChannels: LiveTvChannelRecord[];
   onCatalogRefresh?: () => void;
   onClose: () => void;
@@ -150,6 +151,7 @@ export function ModerationConsoleModal({
   siteBranding,
   heroAd,
   modalAd,
+  liveTvAd,
   liveTvChannels,
   onCatalogRefresh,
   onClose,
@@ -273,13 +275,18 @@ export function ModerationConsoleModal({
   }, [siteBranding, isOpen]);
 
   useEffect(() => {
-    const activeAd = selectedAdSlot === 'modal_320x100' ? modalAd : heroAd;
+    const activeAd =
+      selectedAdSlot === 'modal_320x100'
+        ? modalAd
+        : selectedAdSlot === 'livetv_728x90'
+          ? liveTvAd
+          : heroAd;
     setDraftAdImageUrl(activeAd.imageUrl);
     setDraftAdTargetUrl(activeAd.targetUrl);
     setDraftAdTitle(activeAd.title);
     setDraftAdSubtitle(activeAd.subtitle);
     setDraftAdCtaLabel(activeAd.ctaLabel);
-  }, [selectedAdSlot, heroAd, modalAd, isOpen]);
+  }, [selectedAdSlot, heroAd, modalAd, liveTvAd, isOpen]);
 
   useEffect(() => {
     if (!isOpen || !authToken || currentRole !== 'admin' || activeTab !== 'tvmaze') {
@@ -1555,6 +1562,20 @@ export function ModerationConsoleModal({
                 <button
                   type="button"
                   onClick={() => {
+                    setSelectedAdSlot('livetv_728x90');
+                    setError(null);
+                  }}
+                  className={`px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    selectedAdSlot === 'livetv_728x90'
+                      ? 'bg-zinc-800 text-zinc-50'
+                      : 'text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  Live TV Ad (728×90)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
                     setSelectedAdSlot('modal_320x100');
                     setError(null);
                   }}
@@ -1571,7 +1592,9 @@ export function ModerationConsoleModal({
               <p className="text-xs text-zinc-400 leading-relaxed">
                 {selectedAdSlot === 'modal_320x100'
                   ? 'Configure the 500×100 advertisement space inside each movie/series detail modal. Add a 500×100 banner image URL, optional click-through destination URL, or compact sponsor copy.'
-                  : 'Configure the top-right hero advertisement slot. Add a banner image URL, optional click-through destination URL, or text sponsor copy. Leave all fields blank to display the default open ad space placeholder.'}
+                  : selectedAdSlot === 'livetv_728x90'
+                    ? 'Configure the 728×90 leaderboard advertisement space displayed between the 1st and 2nd rows on the Live TV page. Add a 728×90 banner image URL, optional click-through destination URL, or compact sponsor copy.'
+                    : 'Configure the top-right hero advertisement slot. Add a banner image URL, optional click-through destination URL, or text sponsor copy. Leave all fields blank to display the default open ad space placeholder.'}
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1584,7 +1607,9 @@ export function ModerationConsoleModal({
                     placeholder={
                       selectedAdSlot === 'modal_320x100'
                         ? 'https://example.com/banner-500x100.jpg'
-                        : 'https://example.com/banner-1200x680.jpg'
+                        : selectedAdSlot === 'livetv_728x90'
+                          ? 'https://example.com/banner-728x90.jpg'
+                          : 'https://example.com/banner-1200x680.jpg'
                     }
                     maxLength={600}
                     value={draftAdImageUrl}
@@ -1594,7 +1619,9 @@ export function ModerationConsoleModal({
                   <p className="text-[11px] text-zinc-500 mt-1">
                     {selectedAdSlot === 'modal_320x100'
                       ? 'Recommended 500×100 https:// image.'
-                      : 'Any https:// image — automatically resizes to fit the top-right ad container.'}
+                      : selectedAdSlot === 'livetv_728x90'
+                        ? 'Recommended 728×90 https:// image — automatically resizes to fit the container.'
+                        : 'Any https:// image — automatically resizes to fit the top-right ad container.'}
                   </p>
                 </div>
 
