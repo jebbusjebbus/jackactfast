@@ -62,7 +62,7 @@ export function MediaCard({ item, linkCount, onSelect }: MediaCardProps) {
                 : 'No links'}
             </span>
             <span className="inline-flex items-center gap-0.5 font-medium text-zinc-200 group-hover:text-blue-400 transition-colors whitespace-nowrap">
-              Inspect
+              Watch
               <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
             </span>
           </div>

@@ -1128,19 +1128,6 @@ export default function App() {
                     Submit a Link
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </button>
-
-                  <a
-                    href="#catalog"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      catalogSectionRef.current?.scrollIntoView({
-                        behavior: 'smooth',
-                      });
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-3 text-sm font-medium text-zinc-200 border border-zinc-700 hover:border-zinc-400 transition-colors whitespace-nowrap"
-                  >
-                    Browse Live Catalog
-                  </a>
                 </div>
               </div>
 

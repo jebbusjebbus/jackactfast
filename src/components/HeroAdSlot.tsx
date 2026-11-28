@@ -30,7 +30,6 @@ export function HeroAdSlot({ ad, isAdmin, onConfigureAd }: HeroAdSlotProps) {
           referrerPolicy="no-referrer"
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/20" />
 
         <div className="absolute top-3 left-3 px-2 py-0.5 text-[10px] font-mono uppercase tracking-widest bg-zinc-950/85 text-zinc-300 border border-zinc-700/80">
           Sponsored

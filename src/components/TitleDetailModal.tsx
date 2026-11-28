@@ -629,7 +629,7 @@ export function TitleDetailModal({
                           Ad
                         </span>
                         {(modalAd.title || modalAd.ctaLabel) && (
-                          <div className="absolute inset-x-0 bottom-0 px-2.5 py-1.5 bg-gradient-to-t from-black/90 via-black/60 to-transparent flex items-center justify-between gap-2">
+                          <div className="absolute inset-x-0 bottom-0 px-2.5 py-1.5 flex items-center justify-between gap-2">
                             {modalAd.title && (
                               <span className="text-xs font-medium text-white truncate">
                                 {modalAd.title}
