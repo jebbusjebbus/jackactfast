@@ -3,6 +3,7 @@ import type {
   LinkSettingsRecord,
   MediaType,
   ReportReason,
+  SiteBrandingRecord,
 } from '../types/media';
 
 // Synchronized with server/validation.ts bounds
@@ -37,6 +38,15 @@ export const DEFAULT_LINK_SETTINGS: LinkSettingsRecord = {
   allowedDomains: DEFAULT_ALLOWED_DOMAINS,
   maxLinksPerTitle: 5,
   maxLinksPerUser: 15,
+};
+
+export const DEFAULT_SITE_BRANDING: SiteBrandingRecord = {
+  siteTitle: 'CineArchive',
+  heroEyebrow: 'Film & Television Screening Index',
+  heroHeadline: 'Cinema and television, linked by viewers.',
+  heroDescription:
+    'Browse feature films and television series, track live TV episode countdowns, and submit verified links from approved platforms.',
+  footerText: 'Catalog powered by TMDB & TVMaze APIs',
 };
 
 const SAFE_HTTP_URL_PATTERN = /^https?:\/\/[a-zA-Z0-9.-]+(\/.*|\?.*|#.*)?$/;

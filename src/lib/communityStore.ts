@@ -12,6 +12,7 @@ import type {
   MediaType,
   MemberProfileRecord,
   MemberRole,
+  SiteBrandingRecord,
   SubmittedTitleRecord,
   CountdownShowFilter,
   CountdownSourceFilter,
@@ -44,6 +45,7 @@ export const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
 
 export interface CommunitySnapshot {
   settings: LinkSettingsRecord;
+  branding?: SiteBrandingRecord;
   heroAd?: HeroAdRecord;
   modalAd?: HeroAdRecord;
   titles: SubmittedTitleRecord[];
@@ -498,6 +500,27 @@ export async function saveAdSlot(
     body: { slotId, ...ad },
   });
   return res.ad;
+}
+
+export async function saveSiteBranding(
+  token: string,
+  branding: {
+    siteTitle: string;
+    heroEyebrow: string;
+    heroHeadline: string;
+    heroDescription: string;
+    footerText: string;
+  }
+): Promise<SiteBrandingRecord> {
+  const res = await apiRequest<{ branding: SiteBrandingRecord }>(
+    '/api/admin/branding',
+    {
+      method: 'PUT',
+      token,
+      body: branding,
+    }
+  );
+  return res.branding;
 }
 
 export async function fetchTvMazeSyncStatus(

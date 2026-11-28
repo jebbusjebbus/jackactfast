@@ -1,10 +1,12 @@
 interface HeaderProps {
+  siteTitle?: string;
   activeSection: 'movie' | 'tv' | 'countdown';
   onSelectNav: (target: 'movie' | 'tv' | 'countdown') => void;
   onOpenSubmit: () => void;
 }
 
 export function Header({
+  siteTitle = 'CineArchive',
   activeSection,
   onSelectNav,
   onOpenSubmit,
@@ -30,7 +32,7 @@ export function Header({
           }}
           className="font-serif text-xl font-bold tracking-tight text-zinc-50 whitespace-nowrap shrink-0"
         >
-          CineArchive
+          {siteTitle || 'CineArchive'}
         </a>
 
         {/* Zone 2: 5 concise single-line navigation links */}

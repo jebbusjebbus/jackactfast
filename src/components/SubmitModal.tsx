@@ -787,7 +787,7 @@ export function SubmitModal({
 
                       {tmdbConfigured === false && (
                         <p className="text-[11px] text-zinc-500">
-                          Tip: Add <span className="font-mono text-zinc-300">TMDB_API_KEY</span> to your <span className="font-mono text-zinc-300">.env</span> to query themoviedb.org directly — currently using the built-in live Movie &amp; TV database.
+                          Tip: Add <span className="font-mono text-zinc-300">TMDB_API_KEY</span> to your <span className="font-mono text-zinc-300">.env</span> to search themoviedb.org live (currently searching synced local TMDB &amp; TVMaze catalogs).
                         </p>
                       )}
 

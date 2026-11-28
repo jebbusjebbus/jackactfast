@@ -28,12 +28,16 @@ import {
   restoreAuthSession,
   saveAdSlot,
   saveLinkSettings,
+  saveSiteBranding,
   submitMediaLink,
   submitNewTitleWithLink,
   toggleLinkVote,
   updateMemberRole,
 } from './lib/communityStore';
-import { DEFAULT_LINK_SETTINGS } from './lib/validation';
+import {
+  DEFAULT_LINK_SETTINGS,
+  DEFAULT_SITE_BRANDING,
+} from './lib/validation';
 import type {
   AdSlotId,
   AuthStatus,
@@ -50,6 +54,7 @@ import type {
   MediaType,
   MemberProfileRecord,
   MemberRole,
+  SiteBrandingRecord,
   SubmittedTitleRecord,
   TvCountdownItem,
   VerificationStatus,
@@ -85,9 +90,12 @@ export default function App() {
   });
   const [allMembers, setAllMembers] = useState<MemberProfileRecord[]>([]);
 
-  // Link policy, ad slot & counters state
+  // Link policy, branding, ad slot & counters state
   const [linkSettings, setLinkSettings] = useState<LinkSettingsRecord>(
     DEFAULT_LINK_SETTINGS
+  );
+  const [siteBranding, setSiteBranding] = useState<SiteBrandingRecord>(
+    DEFAULT_SITE_BRANDING
   );
   const [heroAd, setHeroAd] = useState<HeroAdRecord>(EMPTY_HERO_AD);
   const [modalAd, setModalAd] = useState<HeroAdRecord>(EMPTY_HERO_AD);
@@ -157,7 +165,14 @@ export default function App() {
     useState<LinkCategory>('stream');
   const [moderationOpen, setModerationOpen] = useState(false);
   const [moderationTab, setModerationTab] = useState<
-    'queue' | 'reports' | 'members' | 'policy' | 'ad' | 'tvmaze' | 'tmdb'
+    | 'queue'
+    | 'reports'
+    | 'members'
+    | 'policy'
+    | 'branding'
+    | 'ad'
+    | 'tvmaze'
+    | 'tmdb'
   >('queue');
   const [moderationAdSlot, setModerationAdSlot] =
     useState<AdSlotId>('hero_top_right');
@@ -193,6 +208,7 @@ export default function App() {
       try {
         const snap = await fetchCommunitySnapshot(activeToken);
         setLinkSettings(snap.settings);
+        setSiteBranding(snap.branding ?? DEFAULT_SITE_BRANDING);
         setHeroAd(snap.heroAd ?? EMPTY_HERO_AD);
         setModalAd(snap.modalAd ?? EMPTY_HERO_AD);
         setSubmittedTitles(snap.titles);
@@ -268,6 +284,11 @@ export default function App() {
     }, 30000);
     return () => clearInterval(interval);
   }, [refreshAuthStatus, refreshCommunity]);
+
+  useEffect(() => {
+    const cleanTitle = siteBranding.siteTitle.trim() || 'CineArchive';
+    document.title = `${cleanTitle} — Movies, TV Shows & Community Links`;
+  }, [siteBranding.siteTitle]);
 
   useEffect(() => {
     if (isAdmin && authToken) {
@@ -1016,6 +1037,20 @@ export default function App() {
     showToast('Approved domains and link caps updated.');
   }
 
+  async function handleSaveSiteBranding(branding: {
+    siteTitle: string;
+    heroEyebrow: string;
+    heroHeadline: string;
+    heroDescription: string;
+    footerText: string;
+  }) {
+    if (!authToken || !user || !isAdmin) return;
+    const updated = await saveSiteBranding(authToken, branding);
+    setSiteBranding(updated);
+    await refreshCommunity();
+    showToast('Site title, index copy, and footer updated.');
+  }
+
   async function handleSaveAdSlot(
     slotId: AdSlotId,
     ad: {
@@ -1044,6 +1079,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
       <Header
+        siteTitle={siteBranding.siteTitle}
         activeSection={typeFilter === 'community' ? 'movie' : typeFilter}
         onSelectNav={handleNavSelect}
         onOpenSubmit={() => {
@@ -1060,18 +1096,23 @@ export default function App() {
           <div className="max-w-[1440px] mx-auto px-6 lg:px-10 py-10 lg:py-16">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
               <div className="lg:col-span-6 flex flex-col justify-center">
-                <p className="text-xs font-mono uppercase tracking-widest text-zinc-400 mb-4">
-                  Film &amp; Television Screening Index
-                </p>
+                {siteBranding.heroEyebrow && (
+                  <p className="text-xs font-mono uppercase tracking-widest text-zinc-400 mb-4">
+                    {siteBranding.heroEyebrow}
+                  </p>
+                )}
                 <h1
                   className="font-serif font-semibold text-zinc-50 tracking-tight leading-[1.08] text-balance max-w-xl"
                   style={{ fontSize: 'clamp(2.25rem, 4vw, 3.65rem)' }}
                 >
-                  Cinema and television, linked by viewers.
+                  {siteBranding.heroHeadline ||
+                    DEFAULT_SITE_BRANDING.heroHeadline}
                 </h1>
-                <p className="mt-5 text-base text-zinc-400 leading-relaxed max-w-xl">
-                  Browse live feature films and television series imported from public film and TV APIs, track live TV episode countdowns, submit verified links from approved platforms, and curate up to {linkSettings.maxLinksPerTitle} links per approved domain on each title.
-                </p>
+                {siteBranding.heroDescription && (
+                  <p className="mt-5 text-base text-zinc-400 leading-relaxed max-w-xl">
+                    {siteBranding.heroDescription}
+                  </p>
+                )}
 
                 <div className="mt-8 flex flex-wrap items-center gap-4">
                   <button
@@ -1149,9 +1190,7 @@ export default function App() {
                 <p className="text-sm font-medium text-zinc-200 pt-1.5">
                   {apiSources.length > 0
                     ? apiSources.join(' · ')
-                    : totalMovieCount > 0
-                      ? 'TMDB Movies · iTunes Movies · TVMaze'
-                      : 'iTunes Movies · TVMaze'}
+                    : 'TMDB Movies · TVMaze'}
                 </p>
               </div>
 
@@ -1547,22 +1586,50 @@ export default function App() {
                   visibleItems.length === 0 && (
                   <div className="bg-zinc-900 border border-zinc-800 p-12 text-center">
                     <h3 className="font-serif text-xl font-semibold text-zinc-50 mb-2">
-                      No matching titles found
+                      {typeFilter === 'movie' &&
+                      totalMovieCount === 0 &&
+                      searchItems === null &&
+                      genreFilter === 'all'
+                        ? 'No TMDB movies synced yet'
+                        : 'No matching titles found'}
                     </h3>
                     <p className="text-sm text-zinc-400 max-w-md mx-auto mb-6">
-                      Try another search query, clear your genre filter, or add this movie or TV show directly to the community index.
+                      {typeFilter === 'movie' &&
+                      totalMovieCount === 0 &&
+                      searchItems === null &&
+                      genreFilter === 'all'
+                        ? 'Add TMDB_API_KEY to your server .env file and run a TMDB sync in Admin Console → TMDB Movies, or add a movie manually.'
+                        : 'Try another search query, clear your genre filter, or add this movie or TV show directly to the community index.'}
                     </p>
-                    <div className="flex items-center justify-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSearchQuery('');
-                          setGenreFilter('all');
-                        }}
-                        className="px-4 py-2 text-sm font-medium border border-zinc-700 text-zinc-200 hover:border-zinc-400 cursor-pointer"
-                      >
-                        Reset Filters
-                      </button>
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                      {typeFilter === 'movie' &&
+                      totalMovieCount === 0 &&
+                      searchItems === null &&
+                      genreFilter === 'all' ? (
+                        isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setModerationTab('tmdb');
+                              setModerationOpen(true);
+                            }}
+                            className="px-4 py-2 text-sm font-medium bg-zinc-100 text-zinc-950 hover:bg-white cursor-pointer"
+                          >
+                            Open TMDB Movie Sync
+                          </button>
+                        )
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchQuery('');
+                            setGenreFilter('all');
+                          }}
+                          className="px-4 py-2 text-sm font-medium border border-zinc-700 text-zinc-200 hover:border-zinc-400 cursor-pointer"
+                        >
+                          Reset Filters
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -1651,10 +1718,14 @@ export default function App() {
         <div className="max-w-[1440px] mx-auto px-6 lg:px-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-400">
           <div className="flex items-center gap-3">
             <span className="font-serif text-sm font-semibold text-zinc-100">
-              CineArchive
+              {siteBranding.siteTitle || 'CineArchive'}
             </span>
-            <span aria-hidden="true">·</span>
-            <span>Catalog powered by iTunes Movies &amp; TVMaze APIs</span>
+            {siteBranding.footerText && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{siteBranding.footerText}</span>
+              </>
+            )}
           </div>
           <div className="flex items-center gap-5">
             <button
@@ -1782,6 +1853,7 @@ export default function App() {
         reports={linkReports}
         members={allMembers}
         linkSettings={linkSettings}
+        siteBranding={siteBranding}
         heroAd={heroAd}
         modalAd={modalAd}
         onCatalogRefresh={() => loadCatalog(true)}
@@ -1791,6 +1863,7 @@ export default function App() {
         onDismissReports={handleDismissReports}
         onUpdateMemberRole={handleUpdateMemberRole}
         onSaveLinkSettings={handleSaveLinkSettings}
+        onSaveSiteBranding={handleSaveSiteBranding}
         onSaveAdSlot={handleSaveAdSlot}
       />
 

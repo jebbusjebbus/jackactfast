@@ -201,6 +201,30 @@ db.exec(`
 
   INSERT OR IGNORE INTO tmdb_sync_state (id, mode, current_year, next_page, completed, last_synced_at)
   VALUES ('global', 'popular', 2026, 1, 0, 0);
+
+  CREATE TABLE IF NOT EXISTS site_branding (
+    id TEXT PRIMARY KEY,
+    site_title TEXT NOT NULL,
+    hero_eyebrow TEXT NOT NULL,
+    hero_headline TEXT NOT NULL,
+    hero_description TEXT NOT NULL,
+    footer_text TEXT NOT NULL,
+    updated_by TEXT NOT NULL DEFAULT 'system',
+    updated_at INTEGER NOT NULL DEFAULT 0
+  );
+
+  INSERT OR IGNORE INTO site_branding (
+    id, site_title, hero_eyebrow, hero_headline, hero_description, footer_text, updated_by, updated_at
+  ) VALUES (
+    'global',
+    'CineArchive',
+    'Film & Television Screening Index',
+    'Cinema and television, linked by viewers.',
+    'Browse feature films and television series, track live TV episode countdowns, and submit verified links from approved platforms.',
+    'Catalog powered by TMDB & TVMaze APIs',
+    'system',
+    0
+  );
 `);
 
 // Safe schema migration for pre-existing SQLite databases

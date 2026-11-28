@@ -22,11 +22,13 @@ import type {
   MemberProfileRecord,
   MemberRole,
   ReportReason,
+  SiteBrandingRecord,
   TmdbSyncStatus,
   TvMazeSyncStatus,
   VerificationStatus,
 } from '../types/media';
 import {
+  DEFAULT_SITE_BRANDING,
   FIELD_LIMITS,
   isRenderableHref,
   LINK_CATEGORY_LABELS,
@@ -48,7 +50,15 @@ import {
 
 interface ModerationConsoleModalProps {
   isOpen: boolean;
-  initialTab?: 'queue' | 'reports' | 'members' | 'policy' | 'ad' | 'tvmaze' | 'tmdb';
+  initialTab?:
+    | 'queue'
+    | 'reports'
+    | 'members'
+    | 'policy'
+    | 'branding'
+    | 'ad'
+    | 'tvmaze'
+    | 'tmdb';
   initialAdSlot?: AdSlotId;
   authToken?: string | null;
   currentUserId: string;
@@ -57,6 +67,7 @@ interface ModerationConsoleModalProps {
   reports: LinkReportRecord[];
   members: MemberProfileRecord[];
   linkSettings: LinkSettingsRecord;
+  siteBranding: SiteBrandingRecord;
   heroAd: HeroAdRecord;
   modalAd: HeroAdRecord;
   onCatalogRefresh?: () => void;
@@ -73,6 +84,13 @@ interface ModerationConsoleModalProps {
     allowedDomains: string[];
     maxLinksPerTitle: number;
     maxLinksPerUser: number;
+  }) => Promise<void>;
+  onSaveSiteBranding: (branding: {
+    siteTitle: string;
+    heroEyebrow: string;
+    heroHeadline: string;
+    heroDescription: string;
+    footerText: string;
   }) => Promise<void>;
   onSaveAdSlot: (
     slotId: AdSlotId,
@@ -97,6 +115,7 @@ export function ModerationConsoleModal({
   reports,
   members,
   linkSettings,
+  siteBranding,
   heroAd,
   modalAd,
   onCatalogRefresh,
@@ -106,10 +125,11 @@ export function ModerationConsoleModal({
   onDismissReports,
   onUpdateMemberRole,
   onSaveLinkSettings,
+  onSaveSiteBranding,
   onSaveAdSlot,
 }: ModerationConsoleModalProps) {
   const [activeTab, setActiveTab] = useState<
-    'queue' | 'reports' | 'members' | 'policy' | 'ad' | 'tvmaze' | 'tmdb'
+    'queue' | 'reports' | 'members' | 'policy' | 'branding' | 'ad' | 'tvmaze' | 'tmdb'
   >(initialTab);
   const [statusFilter, setStatusFilter] = useState<VerificationStatus | 'all'>(
     'pending'
@@ -129,6 +149,20 @@ export function ModerationConsoleModal({
     String(linkSettings.maxLinksPerUser)
   );
   const [savingPolicy, setSavingPolicy] = useState(false);
+
+  // Site Branding form state
+  const [draftSiteTitle, setDraftSiteTitle] = useState(siteBranding.siteTitle);
+  const [draftHeroEyebrow, setDraftHeroEyebrow] = useState(
+    siteBranding.heroEyebrow
+  );
+  const [draftHeroHeadline, setDraftHeroHeadline] = useState(
+    siteBranding.heroHeadline
+  );
+  const [draftHeroDescription, setDraftHeroDescription] = useState(
+    siteBranding.heroDescription
+  );
+  const [draftFooterText, setDraftFooterText] = useState(siteBranding.footerText);
+  const [savingBranding, setSavingBranding] = useState(false);
 
   // Ad Slot form state
   const [selectedAdSlot, setSelectedAdSlot] = useState<AdSlotId>(initialAdSlot);
@@ -166,6 +200,14 @@ export function ModerationConsoleModal({
     setDraftMaxTitle(String(linkSettings.maxLinksPerTitle));
     setDraftMaxUser(String(linkSettings.maxLinksPerUser));
   }, [linkSettings, isOpen]);
+
+  useEffect(() => {
+    setDraftSiteTitle(siteBranding.siteTitle);
+    setDraftHeroEyebrow(siteBranding.heroEyebrow);
+    setDraftHeroHeadline(siteBranding.heroHeadline);
+    setDraftHeroDescription(siteBranding.heroDescription);
+    setDraftFooterText(siteBranding.footerText);
+  }, [siteBranding, isOpen]);
 
   useEffect(() => {
     const activeAd = selectedAdSlot === 'modal_320x100' ? modalAd : heroAd;
@@ -326,6 +368,46 @@ export function ModerationConsoleModal({
     } finally {
       setSavingPolicy(false);
     }
+  }
+
+  async function handleBrandingSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const trimmedTitle = draftSiteTitle.trim();
+    const trimmedHeadline = draftHeroHeadline.trim();
+    if (!trimmedTitle) {
+      setError('Site Title is required.');
+      return;
+    }
+    if (!trimmedHeadline) {
+      setError('Main Index Headline is required.');
+      return;
+    }
+    setSavingBranding(true);
+    try {
+      await onSaveSiteBranding({
+        siteTitle: trimmedTitle,
+        heroEyebrow: draftHeroEyebrow.trim(),
+        heroHeadline: trimmedHeadline,
+        heroDescription: draftHeroDescription.trim(),
+        footerText: draftFooterText.trim(),
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to save site branding.'
+      );
+    } finally {
+      setSavingBranding(false);
+    }
+  }
+
+  function handleResetBrandingDraft() {
+    setError(null);
+    setDraftSiteTitle(DEFAULT_SITE_BRANDING.siteTitle);
+    setDraftHeroEyebrow(DEFAULT_SITE_BRANDING.heroEyebrow);
+    setDraftHeroHeadline(DEFAULT_SITE_BRANDING.heroHeadline);
+    setDraftHeroDescription(DEFAULT_SITE_BRANDING.heroDescription);
+    setDraftFooterText(DEFAULT_SITE_BRANDING.footerText);
   }
 
   async function handleAdSubmit(e: FormEvent) {
@@ -505,6 +587,20 @@ export function ModerationConsoleModal({
                     }`}
                   >
                     Link Policy ({linkSettings.allowedDomains.length} domains)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('branding');
+                      setError(null);
+                    }}
+                    className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      activeTab === 'branding'
+                        ? 'bg-zinc-800 text-zinc-50'
+                        : 'text-zinc-400 hover:text-zinc-100'
+                    }`}
+                  >
+                    Site Branding
                   </button>
                   <button
                     type="button"
@@ -1096,6 +1192,113 @@ export function ModerationConsoleModal({
                   className="px-5 py-2.5 text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   {savingPolicy ? 'Saving Policy...' : 'Save Link Policy'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Tab: Site Branding & Index Copy (Admin Only) */}
+          {isAdmin && activeTab === 'branding' && (
+            <form onSubmit={handleBrandingSubmit} className="space-y-5">
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Customize your site name, main index headline and intro text, and footer copy without editing source files. Changes appear immediately across the header, hero banner, browser tab, and footer.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    Site Title (Header, Footer &amp; Browser Tab) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={60}
+                    placeholder="CineArchive"
+                    value={draftSiteTitle}
+                    onChange={(e) => setDraftSiteTitle(e.target.value)}
+                    className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    Index Eyebrow Label (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={100}
+                    placeholder="Film & Television Screening Index"
+                    value={draftHeroEyebrow}
+                    onChange={(e) => setDraftHeroEyebrow(e.target.value)}
+                    className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Main Index Headline *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={160}
+                  placeholder="Cinema and television, linked by viewers."
+                  value={draftHeroHeadline}
+                  onChange={(e) => setDraftHeroHeadline(e.target.value)}
+                  className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Main Index Description Text
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={500}
+                  placeholder="Describe your site and community links..."
+                  value={draftHeroDescription}
+                  onChange={(e) => setDraftHeroDescription(e.target.value)}
+                  className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                />
+                <p className="text-[11px] text-zinc-500 mt-1">
+                  {draftHeroDescription.length} / 500 characters
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Footer Text
+                </label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  placeholder="Catalog powered by TMDB & TVMaze APIs"
+                  value={draftFooterText}
+                  onChange={(e) => setDraftFooterText(e.target.value)}
+                  className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                />
+                <p className="text-[11px] text-zinc-500 mt-1">
+                  Displayed next to your Site Title at the bottom of every page.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-zinc-800">
+                <button
+                  type="button"
+                  disabled={savingBranding}
+                  onClick={handleResetBrandingDraft}
+                  className="px-4 py-2.5 text-xs font-medium border border-zinc-700 text-zinc-300 hover:border-zinc-400 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  Reset to Defaults
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingBranding}
+                  className="px-5 py-2.5 text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {savingBranding ? 'Saving Branding...' : 'Save Site Branding'}
                 </button>
               </div>
             </form>

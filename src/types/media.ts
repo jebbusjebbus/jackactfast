@@ -39,6 +39,16 @@ export interface HeroAdRecord {
   updatedAt?: number;
 }
 
+export interface SiteBrandingRecord {
+  siteTitle: string;
+  heroEyebrow: string;
+  heroHeadline: string;
+  heroDescription: string;
+  footerText: string;
+  updatedBy?: string;
+  updatedAt?: number;
+}
+
 export interface MediaLinkCounterRecord {
   mediaKey: string;
   count: number;

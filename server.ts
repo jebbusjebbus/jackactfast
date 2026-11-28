@@ -79,7 +79,7 @@ const guestLinkCooldown = new Map<string, number>();
 interface CatalogItem {
   mediaKey: string;
   externalId: string;
-  sourceApi: 'itunes' | 'tvmaze' | 'tmdb';
+  sourceApi: 'tvmaze' | 'tmdb';
   mediaType: 'movie' | 'tv';
   title: string;
   releaseYear: number;
@@ -1202,12 +1202,6 @@ function stripHtml(raw: string | null | undefined): string {
     .trim();
 }
 
-function upscaleItunesPoster(url: string | undefined): string {
-  if (!url) return '';
-  const secure = url.replace(/^http:\/\//i, 'https://');
-  return secure.replace(/\/\d+x\d+bb[^/]*\.(jpg|png|webp)$/i, '/400x600bb.jpg');
-}
-
 function ensureHttps(url: string | null | undefined): string {
   if (!url) return '';
   return url.replace(/^http:\/\//i, 'https://');
@@ -1219,144 +1213,6 @@ function parseYear(dateStr: string | undefined | null): number {
   if (match) return Number(match[1]);
   const parsed = new Date(dateStr).getFullYear();
   return Number.isFinite(parsed) && parsed >= 1888 ? parsed : 2024;
-}
-
-async function fetchItunesTopMovies(): Promise<CatalogItem[]> {
-  const res = await fetch('https://itunes.apple.com/us/rss/topmovies/limit=36/json', {
-    signal: AbortSignal.timeout(8000),
-    headers: { Accept: 'application/json' },
-  });
-  if (!res.ok) {
-    throw new Error(`iTunes RSS returned ${res.status}`);
-  }
-  const data = (await res.json()) as {
-    feed?: { entry?: Array<Record<string, unknown>> };
-  };
-  const entries = Array.isArray(data?.feed?.entry) ? data.feed.entry : [];
-
-  const items: CatalogItem[] = [];
-  for (const entry of entries) {
-    const idObj = entry['id'] as { attributes?: { 'im:id'?: string } } | undefined;
-    const extId = idObj?.attributes?.['im:id'] || '';
-    const titleObj = entry['im:name'] as { label?: string } | undefined;
-    const title = (titleObj?.label || '').trim();
-    if (!extId || !title) continue;
-
-    const images = entry['im:image'] as Array<{ label?: string }> | undefined;
-    const rawPoster = images && images.length > 0 ? images[images.length - 1]?.label : '';
-    const posterUrl = upscaleItunesPoster(rawPoster);
-
-    const summaryObj = entry['summary'] as { label?: string } | undefined;
-    const description = stripHtml(summaryObj?.label || '');
-
-    const releaseObj = entry['im:releaseDate'] as { label?: string } | undefined;
-    const releaseYear = parseYear(releaseObj?.label);
-
-    const categoryObj = entry['category'] as { attributes?: { label?: string } } | undefined;
-    const genre = (categoryObj?.attributes?.label || 'Feature Film').trim();
-
-    const artistObj = entry['im:artist'] as { label?: string } | undefined;
-    const creatorOrNetwork = (artistObj?.label || 'Cinema Release').trim();
-
-    const rawLinks = entry['link'];
-    const linkArr = Array.isArray(rawLinks) ? rawLinks : rawLinks ? [rawLinks] : [];
-    let externalUrl = '';
-    let previewUrl = '';
-    for (const l of linkArr as Array<{ attributes?: { rel?: string; href?: string } }>) {
-      if (l?.attributes?.rel === 'alternate' && l?.attributes?.href) {
-        externalUrl = ensureHttps(l.attributes.href);
-      } else if (l?.attributes?.rel === 'enclosure' && l?.attributes?.href) {
-        previewUrl = ensureHttps(l.attributes.href);
-      }
-    }
-
-    items.push({
-      mediaKey: `itunes_${extId}`,
-      externalId: extId,
-      sourceApi: 'itunes',
-      mediaType: 'movie',
-      title,
-      releaseYear,
-      genre,
-      genres: [genre],
-      rating: null,
-      runtimeMinutes: null,
-      creatorOrNetwork,
-      description: description || `${title} (${releaseYear}) directed by ${creatorOrNetwork}.`,
-      posterUrl,
-      externalUrl,
-      previewUrl,
-    });
-  }
-  return items;
-}
-
-async function fetchItunesMovieSearch(term: string, limit = 20): Promise<CatalogItem[]> {
-  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=movie&entity=movie&limit=${limit}`;
-  const res = await fetch(url, {
-    signal: AbortSignal.timeout(8000),
-    headers: { Accept: 'application/json' },
-  });
-  if (!res.ok) {
-    throw new Error(`iTunes Search returned ${res.status}`);
-  }
-  const data = (await res.json()) as {
-    results?: Array<Record<string, unknown>>;
-  };
-  const results = Array.isArray(data?.results) ? data.results : [];
-
-  const items: CatalogItem[] = [];
-  for (const r of results) {
-    const trackId = r['trackId'];
-    const title = typeof r['trackName'] === 'string' ? r['trackName'].trim() : '';
-    if (!trackId || !title) continue;
-
-    const extId = String(trackId);
-    const posterUrl = upscaleItunesPoster(
-      typeof r['artworkUrl100'] === 'string' ? r['artworkUrl100'] : ''
-    );
-    const releaseYear = parseYear(
-      typeof r['releaseDate'] === 'string' ? r['releaseDate'] : undefined
-    );
-    const genre =
-      typeof r['primaryGenreName'] === 'string' ? r['primaryGenreName'].trim() : 'Feature Film';
-    const creatorOrNetwork =
-      typeof r['artistName'] === 'string' ? r['artistName'].trim() : 'Cinema Release';
-    const rawDesc =
-      typeof r['longDescription'] === 'string'
-        ? r['longDescription']
-        : typeof r['shortDescription'] === 'string'
-          ? r['shortDescription']
-          : '';
-    const description = stripHtml(rawDesc) || `${title} (${releaseYear}) — ${genre}.`;
-    const externalUrl = ensureHttps(
-      typeof r['trackViewUrl'] === 'string' ? r['trackViewUrl'] : ''
-    );
-    const previewUrl = ensureHttps(
-      typeof r['previewUrl'] === 'string' ? r['previewUrl'] : ''
-    );
-    const runtimeMillis = typeof r['trackTimeMillis'] === 'number' ? r['trackTimeMillis'] : 0;
-    const runtimeMinutes = runtimeMillis > 0 ? Math.round(runtimeMillis / 60000) : null;
-
-    items.push({
-      mediaKey: `itunes_${extId}`,
-      externalId: extId,
-      sourceApi: 'itunes',
-      mediaType: 'movie',
-      title,
-      releaseYear,
-      genre,
-      genres: [genre],
-      rating: null,
-      runtimeMinutes,
-      creatorOrNetwork,
-      description,
-      posterUrl,
-      externalUrl,
-      previewUrl,
-    });
-  }
-  return items;
 }
 
 interface TvMazeShow {
@@ -2236,9 +2092,17 @@ async function fetchTvMazeCountdown(): Promise<TvCountdownItem[]> {
 }
 
 async function buildInitialCatalog(): Promise<CacheEntry> {
-  const [itunesTop, itunesA24, tvShows] = await Promise.allSettled([
-    fetchItunesTopMovies(),
-    fetchItunesMovieSearch('criterion', 12),
+  const storedMoviesResult = queryStoredTmdbMovies({
+    offset: 0,
+    limit: 48,
+    genre: 'all',
+    sort: 'featured',
+  });
+
+  const [tmdbLive, tvShows] = await Promise.allSettled([
+    storedMoviesResult.items.length === 0 && isTmdbConfigured()
+      ? fetchTmdbDiscoverPageWithRetry('popular', new Date().getFullYear(), 1)
+      : Promise.resolve(null),
     fetchTvMazeCatalog(),
   ]);
 
@@ -2247,23 +2111,27 @@ async function buildInitialCatalog(): Promise<CacheEntry> {
   const shows: CatalogItem[] = [];
   const sources: string[] = [];
 
-  if (itunesTop.status === 'fulfilled') {
-    sources.push('iTunes Top Movies API');
-    for (const item of itunesTop.value) {
+  if (storedMoviesResult.items.length > 0) {
+    sources.push('TMDB Movies');
+    for (const item of storedMoviesResult.items) {
       if (!seen.has(item.mediaKey)) {
         seen.add(item.mediaKey);
         movies.push(item);
       }
     }
-  }
-  if (itunesA24.status === 'fulfilled') {
-    for (const item of itunesA24.value) {
-      if (!seen.has(item.mediaKey)) {
-        seen.add(item.mediaKey);
-        movies.push(item);
+  } else if (tmdbLive.status === 'fulfilled' && tmdbLive.value) {
+    sources.push('TMDB Movies');
+    const normalized = normalizeTmdbDiscoverMovies(tmdbLive.value.results);
+    for (const entry of normalized) {
+      if (!seen.has(entry.item.mediaKey)) {
+        seen.add(entry.item.mediaKey);
+        movies.push(entry.item);
       }
     }
+  } else if (tmdbLive.status === 'rejected') {
+    console.warn('TMDB live popular fallback failed:', tmdbLive.reason);
   }
+
   if (tvShows.status === 'fulfilled') {
     sources.push('TVMaze Shows API');
     for (const item of tvShows.value) {
@@ -2418,6 +2286,51 @@ function getAdSlot(slotId: AdSlotId) {
     ctaLabel: String(row?.cta_label || ''),
     updatedBy: String(row?.updated_by || 'system'),
     updatedAt: Number(row?.updated_at || 0),
+  };
+}
+
+const DEFAULT_SITE_BRANDING = {
+  siteTitle: 'CineArchive',
+  heroEyebrow: 'Film & Television Screening Index',
+  heroHeadline: 'Cinema and television, linked by viewers.',
+  heroDescription:
+    'Browse feature films and television series, track live TV episode countdowns, and submit verified links from approved platforms.',
+  footerText: 'Catalog powered by TMDB & TVMaze APIs',
+};
+
+function getSiteBranding() {
+  const row = db
+    .prepare('SELECT * FROM site_branding WHERE id = ?')
+    .get('global') as
+    | {
+        site_title: string;
+        hero_eyebrow: string;
+        hero_headline: string;
+        hero_description: string;
+        footer_text: string;
+        updated_by: string;
+        updated_at: number;
+      }
+    | undefined;
+
+  if (!row) {
+    return {
+      ...DEFAULT_SITE_BRANDING,
+      updatedBy: 'system',
+      updatedAt: 0,
+    };
+  }
+
+  return {
+    siteTitle: String(row.site_title || DEFAULT_SITE_BRANDING.siteTitle),
+    heroEyebrow: String(row.hero_eyebrow ?? DEFAULT_SITE_BRANDING.heroEyebrow),
+    heroHeadline: String(row.hero_headline || DEFAULT_SITE_BRANDING.heroHeadline),
+    heroDescription: String(
+      row.hero_description ?? DEFAULT_SITE_BRANDING.heroDescription
+    ),
+    footerText: String(row.footer_text ?? DEFAULT_SITE_BRANDING.footerText),
+    updatedBy: String(row.updated_by || 'system'),
+    updatedAt: Number(row.updated_at || 0),
   };
 }
 
@@ -2913,6 +2826,7 @@ async function startServer() {
 
       res.json({
         settings,
+        branding: getSiteBranding(),
         heroAd: getAdSlot('hero_top_right'),
         modalAd: getAdSlot('modal_320x100'),
         titles: titleRows.map(formatTitleRow),
@@ -3808,6 +3722,55 @@ async function startServer() {
     });
   });
 
+  app.put('/api/admin/branding', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    const siteTitle = sanitizeText(req.body?.siteTitle, 60);
+    const heroEyebrow = sanitizeText(req.body?.heroEyebrow, 100);
+    const heroHeadline = sanitizeText(req.body?.heroHeadline, 160);
+    const heroDescription = sanitizeText(req.body?.heroDescription, 500);
+    const footerText = sanitizeText(req.body?.footerText, 200);
+
+    if (!siteTitle) {
+      res.status(400).json({ error: 'Site Title is required (1–60 characters).' });
+      return;
+    }
+    if (!heroHeadline) {
+      res
+        .status(400)
+        .json({ error: 'Main Index Headline is required (1–160 characters).' });
+      return;
+    }
+
+    const now = Date.now();
+    db.prepare(
+      `INSERT INTO site_branding (
+         id, site_title, hero_eyebrow, hero_headline, hero_description, footer_text, updated_by, updated_at
+       ) VALUES ('global', ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         site_title = excluded.site_title,
+         hero_eyebrow = excluded.hero_eyebrow,
+         hero_headline = excluded.hero_headline,
+         hero_description = excluded.hero_description,
+         footer_text = excluded.footer_text,
+         updated_by = excluded.updated_by,
+         updated_at = excluded.updated_at`
+    ).run(
+      siteTitle,
+      heroEyebrow,
+      heroHeadline,
+      heroDescription,
+      footerText,
+      admin.uid,
+      now
+    );
+
+    res.json({
+      branding: getSiteBranding(),
+    });
+  });
+
   // Admin TVMaze Full Index Sync & URL Batch Import
   app.get('/api/admin/tvmaze/status', (req, res) => {
     const admin = requireAdmin(req, res);
@@ -4234,8 +4197,6 @@ async function startServer() {
           tasks.push(fetchTmdbSearch(rawQuery, 'movie'));
           sources.push('TMDB Movies');
         }
-        tasks.push(fetchItunesMovieSearch(rawQuery, 20));
-        sources.push('iTunes Movies Search');
       }
       if (mediaTypeFilter === 'all' || mediaTypeFilter === 'tv') {
         tasks.push(fetchTvMazeSearch(rawQuery));
@@ -4248,6 +4209,9 @@ async function startServer() {
 
       if (mediaTypeFilter === 'all' || mediaTypeFilter === 'movie') {
         const localMovies = searchStoredTmdbMovies(rawQuery, 40);
+        if (localMovies.length > 0 && !sources.includes('TMDB Movies')) {
+          sources.unshift('TMDB Movies');
+        }
         for (const item of localMovies) {
           if (!seen.has(item.mediaKey)) {
             seen.add(item.mediaKey);
@@ -4330,7 +4294,24 @@ async function startServer() {
           return;
         }
 
-        const items = await fetchTmdbSearch(rawQuery, mediaTypeFilter);
+        const liveItems = await fetchTmdbSearch(rawQuery, mediaTypeFilter);
+        const seen = new Set<string>();
+        const items: CatalogItem[] = [];
+        if (mediaTypeFilter === 'all' || mediaTypeFilter === 'movie') {
+          for (const item of searchStoredTmdbMovies(rawQuery, 20)) {
+            if (!seen.has(item.mediaKey)) {
+              seen.add(item.mediaKey);
+              items.push(item);
+            }
+          }
+        }
+        for (const item of liveItems) {
+          if (!seen.has(item.mediaKey)) {
+            seen.add(item.mediaKey);
+            items.push(item);
+          }
+        }
+
         if (searchCache.size > 100) {
           const firstKey = searchCache.keys().next().value;
           if (firstKey) searchCache.delete(firstKey);
@@ -4350,18 +4331,22 @@ async function startServer() {
         return;
       }
 
-      // Built-in live movie & TV fallback when TMDB_API_KEY is not configured yet
-      const tasks: Array<Promise<CatalogItem[]>> = [];
-      if (mediaTypeFilter === 'all' || mediaTypeFilter === 'movie') {
-        tasks.push(fetchItunesMovieSearch(rawQuery, 15));
-      }
-      if (mediaTypeFilter === 'all' || mediaTypeFilter === 'tv') {
-        tasks.push(fetchTvMazeSearch(rawQuery));
-      }
+      // Local TMDB SQLite + TVMaze search when TMDB_API_KEY is not configured yet
+      const tvLive =
+        mediaTypeFilter === 'all' || mediaTypeFilter === 'tv'
+          ? await fetchTvMazeSearch(rawQuery).catch(() => [] as CatalogItem[])
+          : [];
 
-      const settled = await Promise.allSettled(tasks);
       const seen = new Set<string>();
       const combined: CatalogItem[] = [];
+      if (mediaTypeFilter === 'all' || mediaTypeFilter === 'movie') {
+        for (const item of searchStoredTmdbMovies(rawQuery, 20)) {
+          if (!seen.has(item.mediaKey)) {
+            seen.add(item.mediaKey);
+            combined.push(item);
+          }
+        }
+      }
       if (mediaTypeFilter === 'all' || mediaTypeFilter === 'tv') {
         for (const item of searchStoredTvMazeShows(rawQuery, 20)) {
           if (!seen.has(item.mediaKey)) {
@@ -4369,21 +4354,17 @@ async function startServer() {
             combined.push(item);
           }
         }
-      }
-      for (const result of settled) {
-        if (result.status === 'fulfilled') {
-          for (const item of result.value) {
-            if (!seen.has(item.mediaKey)) {
-              seen.add(item.mediaKey);
-              combined.push(item);
-            }
+        for (const item of tvLive) {
+          if (!seen.has(item.mediaKey)) {
+            seen.add(item.mediaKey);
+            combined.push(item);
           }
         }
       }
 
       res.json({
         items: combined.slice(0, 25),
-        source: 'fallback',
+        source: 'local',
         tmdbConfigured: false,
         cached: false,
       });
