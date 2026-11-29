@@ -6,6 +6,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  User,
   X,
 } from 'lucide-react';
 import {
@@ -30,6 +31,7 @@ import {
   MEMBER_ROLE_LABELS,
   moderateMediaLink,
   pingPresence,
+  recordLinkClick,
   reportMediaLink,
   restoreAuthSession,
   saveAdSlot,
@@ -81,6 +83,7 @@ import { SubmitModal } from './components/SubmitModal';
 import { ModerationConsoleModal } from './components/ModerationConsoleModal';
 import { ReportLinkModal } from './components/ReportLinkModal';
 import { AuthModal } from './components/AuthModal';
+import { UserProfileModal } from './components/UserProfileModal';
 
 const EMPTY_HERO_AD: HeroAdRecord = {
   imageUrl: '',
@@ -203,6 +206,7 @@ export default function App() {
     useState<AdSlotId>('hero_top_right');
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'signup'>('login');
+  const [profileModalHandle, setProfileModalHandle] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const catalogSectionRef = useRef<HTMLElement | null>(null);
@@ -1096,10 +1100,63 @@ export default function App() {
   }
 
   async function handleDeleteLink(link: MediaLinkRecord) {
-    if (!authToken || !isModerator) return;
+    if (!authToken || !user || (!isModerator && link.authorId !== user.uid)) {
+      return;
+    }
     await deleteMediaLink(authToken, link.id);
     await refreshCommunity();
     showToast('Link deleted.');
+  }
+
+  function handleRecordLinkClick(linkId: string) {
+    setMediaLinks((prev) =>
+      prev.map((l) =>
+        l.id === linkId ? { ...l, clickCount: (l.clickCount || 0) + 1 } : l
+      )
+    );
+    void recordLinkClick(linkId)
+      .then((serverCount) => {
+        setMediaLinks((prev) =>
+          prev.map((l) =>
+            l.id === linkId ? { ...l, clickCount: serverCount } : l
+          )
+        );
+      })
+      .catch(() => {
+        // Ignore transient tracking error so external navigation is never blocked
+      });
+  }
+
+  function handleOpenTitleFromProfile(
+    mediaKey: string,
+    fallbackLink: MediaLinkRecord
+  ) {
+    const existing =
+      allCombinedItems.find((i) => i.mediaKey === mediaKey) ??
+      movieCatalogItems.find((i) => i.mediaKey === mediaKey) ??
+      tvCatalogItems.find((i) => i.mediaKey === mediaKey) ??
+      countdownItems.find((c) => c.show.mediaKey === mediaKey)?.show;
+
+    const target: CatalogItem = existing ?? {
+      mediaKey,
+      title: fallbackLink.mediaTitle || mediaKey,
+      mediaType: fallbackLink.mediaType,
+      releaseYear: fallbackLink.mediaYear || new Date().getFullYear(),
+      genre: 'Community',
+      genres: [],
+      rating: null,
+      runtimeMinutes: null,
+      creatorOrNetwork: '',
+      description: 'Community-submitted catalog entry.',
+      posterUrl: fallbackLink.mediaPosterUrl || '',
+      externalUrl: '',
+      previewUrl: '',
+      sourceApi: 'community',
+      externalId: mediaKey,
+    };
+
+    setProfileModalHandle(null);
+    setSelectedTitle(target);
   }
 
   function handleOpenReportModal(link: MediaLinkRecord) {
@@ -1254,6 +1311,7 @@ export default function App() {
         siteTitle={siteBranding.siteTitle}
         siteLogoUrl={siteBranding.siteLogoUrl}
         onlineUsersCount={onlineUsersCount}
+        currentUser={user}
         activeSection={typeFilter === 'community' ? 'movie' : typeFilter}
         onSelectNav={handleNavSelect}
         onOpenSubmit={() => {
@@ -1262,6 +1320,7 @@ export default function App() {
           setSubmitInitialLinkType('stream');
           setSubmitModalOpen(true);
         }}
+        onOpenProfile={(handle) => setProfileModalHandle(handle)}
       />
 
       <main className="flex-1 relative z-10">
@@ -1342,10 +1401,16 @@ export default function App() {
                 </p>
                 {user ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                    <span className="text-sm font-medium text-zinc-100 truncate max-w-[150px]">
-                      @{user.handle}
-                    </span>
-                    <div className="flex items-center gap-3 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setProfileModalHandle(user.handle)}
+                      title={`View @${user.handle}'s profile`}
+                      className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-100 hover:text-blue-400 transition-colors truncate max-w-[160px] cursor-pointer"
+                    >
+                      <User className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+                      <span className="truncate">@{user.handle}</span>
+                    </button>
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
                       {!authStatus.hasAdmin &&
                         !authStatus.envPasscodeConfigured &&
                         !isAdmin && (
@@ -1357,6 +1422,13 @@ export default function App() {
                             Claim Admin
                           </button>
                         )}
+                      <button
+                        type="button"
+                        onClick={() => setProfileModalHandle(user.handle)}
+                        className="text-xs font-medium text-zinc-300 hover:text-blue-300 cursor-pointer whitespace-nowrap"
+                      >
+                        Profile
+                      </button>
                       {isModerator && (
                         <button
                           type="button"
@@ -1688,6 +1760,7 @@ export default function App() {
                 authToken={authToken}
                 onSelectCategory={(cat) => setGenreFilter(cat)}
                 onOpenAuth={openAuthModal}
+                onOpenUserProfile={(handle) => setProfileModalHandle(handle)}
                 onThreadsChanged={() => refreshCommunity()}
                 onToast={showToast}
               />
@@ -1972,13 +2045,22 @@ export default function App() {
               </button>
             )}
             {user ? (
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="text-zinc-300 hover:text-zinc-50 cursor-pointer"
-              >
-                Log Out
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setProfileModalHandle(user.handle)}
+                  className="text-zinc-300 hover:text-zinc-50 font-medium cursor-pointer"
+                >
+                  My Profile
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="text-zinc-300 hover:text-zinc-50 cursor-pointer"
+                >
+                  Log Out
+                </button>
+              </>
             ) : (
               <>
                 <button
@@ -2037,6 +2119,8 @@ export default function App() {
         }}
         onAddLink={handleAddLink}
         onToggleVote={handleToggleVote}
+        onLinkClick={handleRecordLinkClick}
+        onSelectUserProfile={(handle) => setProfileModalHandle(handle)}
         onModerateLink={handleModerateLink}
         onDeleteLink={handleDeleteLink}
         onReportLink={handleOpenReportModal}
@@ -2105,6 +2189,23 @@ export default function App() {
         authStatus={authStatus}
         onClose={() => setAuthModalOpen(false)}
         onAuthenticated={handleAuthenticated}
+      />
+
+      <UserProfileModal
+        targetHandle={profileModalHandle}
+        authToken={authToken}
+        currentUser={user}
+        currentRole={currentRole}
+        onClose={() => setProfileModalHandle(null)}
+        onOpenTitle={handleOpenTitleFromProfile}
+        onLinkClick={handleRecordLinkClick}
+        onOpenSubmit={() => {
+          setSubmitPreselected(null);
+          setSubmitInitialMode('existing');
+          setSubmitInitialLinkType('stream');
+          setSubmitModalOpen(true);
+        }}
+        onDeleteLink={handleDeleteLink}
       />
 
       {/* Toast Notification */}

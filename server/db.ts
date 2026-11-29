@@ -85,6 +85,7 @@ db.exec(`
     moderation_note TEXT NOT NULL DEFAULT '',
     author_id TEXT NOT NULL,
     author_name TEXT NOT NULL,
+    click_count INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   );
@@ -378,6 +379,9 @@ if (!mediaLinksCols.has('episode_number')) {
 }
 if (!mediaLinksCols.has('episode_title')) {
   db.exec("ALTER TABLE media_links ADD COLUMN episode_title TEXT NOT NULL DEFAULT ''");
+}
+if (!mediaLinksCols.has('click_count')) {
+  db.exec('ALTER TABLE media_links ADD COLUMN click_count INTEGER NOT NULL DEFAULT 0');
 }
 db.exec(
   'CREATE INDEX IF NOT EXISTS idx_media_links_season_ep ON media_links(media_key, season_number, episode_number)'

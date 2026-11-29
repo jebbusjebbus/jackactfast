@@ -36,6 +36,7 @@ interface ForumSectionProps {
   authToken: string | null;
   onSelectCategory: (category: string) => void;
   onOpenAuth: (mode: 'login' | 'signup') => void;
+  onOpenUserProfile?: (handle: string) => void;
   onThreadsChanged: () => Promise<void>;
   onToast: (message: string) => void;
 }
@@ -80,6 +81,7 @@ export function ForumSection({
   authToken,
   onSelectCategory,
   onOpenAuth,
+  onOpenUserProfile,
   onThreadsChanged,
   onToast,
 }: ForumSectionProps) {
@@ -464,9 +466,19 @@ export function ForumSection({
               </h3>
 
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-400 pb-4 border-b border-zinc-800">
-                <span className="font-medium text-zinc-200">
-                  @{activeThread.authorHandle}
-                </span>
+                {onOpenUserProfile ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenUserProfile(activeThread.authorHandle)}
+                    className="font-medium text-zinc-200 hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
+                  >
+                    @{activeThread.authorHandle}
+                  </button>
+                ) : (
+                  <span className="font-medium text-zinc-200">
+                    @{activeThread.authorHandle}
+                  </span>
+                )}
                 <RoleTag role={activeThread.authorRole} />
                 <span aria-hidden="true">·</span>
                 <span>{formatRelativeTime(activeThread.createdAt)}</span>
@@ -504,9 +516,19 @@ export function ForumSection({
                       >
                         <div className="flex items-center justify-between gap-3 mb-2">
                           <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
-                            <span className="font-medium text-zinc-200">
-                              @{reply.authorHandle}
-                            </span>
+                            {onOpenUserProfile ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenUserProfile(reply.authorHandle)}
+                                className="font-medium text-zinc-200 hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
+                              >
+                                @{reply.authorHandle}
+                              </button>
+                            ) : (
+                              <span className="font-medium text-zinc-200">
+                                @{reply.authorHandle}
+                              </span>
+                            )}
                             <RoleTag role={reply.authorRole} />
                             <span aria-hidden="true">·</span>
                             <span>{formatRelativeTime(reply.createdAt)}</span>
@@ -825,11 +847,18 @@ export function ForumSection({
       ) : (
         <div className="bg-zinc-900 border border-zinc-800 divide-y divide-zinc-800">
           {filteredThreads.map((thread) => (
-            <button
+            <div
               key={thread.id}
-              type="button"
+              role="button"
+              tabIndex={0}
               onClick={() => setActiveThreadId(thread.id)}
-              className="w-full text-left p-4 sm:p-5 hover:bg-zinc-800/40 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setActiveThreadId(thread.id);
+                }
+              }}
+              className="w-full text-left p-4 sm:p-5 hover:bg-zinc-800/40 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-500"
             >
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
@@ -858,9 +887,22 @@ export function ForumSection({
                 </p>
 
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
-                  <span className="text-zinc-300 font-medium">
-                    @{thread.authorHandle}
-                  </span>
+                  {onOpenUserProfile ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenUserProfile(thread.authorHandle);
+                      }}
+                      className="text-zinc-300 font-medium hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
+                    >
+                      @{thread.authorHandle}
+                    </button>
+                  ) : (
+                    <span className="text-zinc-300 font-medium">
+                      @{thread.authorHandle}
+                    </span>
+                  )}
                   <RoleTag role={thread.authorRole} />
                   <span aria-hidden="true">·</span>
                   <span>Updated {formatRelativeTime(thread.lastActivityAt)}</span>
@@ -874,7 +916,7 @@ export function ForumSection({
                   {thread.replyCount === 1 ? 'reply' : 'replies'}
                 </span>
               </div>
-            </button>
+            </div>
           ))}
         </div>
       )}

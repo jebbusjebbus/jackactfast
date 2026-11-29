@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Flag,
   Megaphone,
+  MousePointerClick,
   Plus,
   RefreshCw,
   Settings2,
@@ -140,6 +141,8 @@ interface TitleDetailModalProps {
     episodeTitle?: string;
   }) => Promise<void>;
   onToggleVote: (linkId: string) => Promise<void>;
+  onLinkClick?: (linkId: string) => void;
+  onSelectUserProfile?: (handle: string) => void;
   onModerateLink: (
     linkId: string,
     status: VerificationStatus
@@ -166,6 +169,8 @@ export function TitleDetailModal({
   onConfigureHostOrder,
   onAddLink,
   onToggleVote,
+  onLinkClick,
+  onSelectUserProfile,
   onModerateLink,
   onDeleteLink,
   onReportLink,
@@ -1356,6 +1361,12 @@ export function TitleDetailModal({
                                           href={href}
                                           target="_blank"
                                           rel="noopener noreferrer"
+                                          onClick={() => onLinkClick?.(lnk.id)}
+                                          onAuxClick={(e) => {
+                                            if (e.button === 1) {
+                                              onLinkClick?.(lnk.id);
+                                            }
+                                          }}
                                           className="inline-flex items-center gap-1 text-sm font-medium text-zinc-100 hover:text-blue-400 transition-colors min-w-0 shrink"
                                         >
                                           <span className="truncate">{lnk.label}</span>
@@ -1384,9 +1395,22 @@ export function TitleDetailModal({
                                           <span className="text-zinc-600 shrink-0" aria-hidden="true">
                                             ·
                                           </span>
-                                          <span className="truncate min-w-0">
-                                            Submitted by @{lnk.authorName}
-                                          </span>
+                                          {onSelectUserProfile ? (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                onSelectUserProfile(lnk.authorName)
+                                              }
+                                              title={`View @${lnk.authorName}'s profile`}
+                                              className="truncate min-w-0 hover:text-blue-400 hover:underline underline-offset-2 transition-colors cursor-pointer text-left"
+                                            >
+                                              Submitted by @{lnk.authorName}
+                                            </button>
+                                          ) : (
+                                            <span className="truncate min-w-0">
+                                              Submitted by @{lnk.authorName}
+                                            </span>
+                                          )}
 
                                           <span className="text-zinc-600 shrink-0" aria-hidden="true">
                                             ·
@@ -1453,6 +1477,22 @@ export function TitleDetailModal({
                                                 Reject
                                               </button>
                                             )}
+
+                                          <span
+                                            title={`${Number(lnk.clickCount || 0).toLocaleString()} link click${
+                                              Number(lnk.clickCount || 0) === 1 ? '' : 's'
+                                            }`}
+                                            aria-label={`${Number(
+                                              lnk.clickCount || 0
+                                            ).toLocaleString()} clicks`}
+                                            className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-mono tabular-nums border border-zinc-800 bg-zinc-950 text-zinc-400"
+                                          >
+                                            <MousePointerClick
+                                              className="w-3.5 h-3.5"
+                                              aria-hidden="true"
+                                            />
+                                            {Number(lnk.clickCount || 0).toLocaleString()}
+                                          </span>
 
                                           <button
                                             type="button"
@@ -1553,6 +1593,12 @@ export function TitleDetailModal({
                               href={href}
                               target="_blank"
                               rel="noopener noreferrer"
+                              onClick={() => onLinkClick?.(lnk.id)}
+                              onAuxClick={(e) => {
+                                if (e.button === 1) {
+                                  onLinkClick?.(lnk.id);
+                                }
+                              }}
                               className="inline-flex items-center gap-1 text-sm font-medium text-zinc-100 hover:text-blue-400 transition-colors min-w-0 shrink"
                             >
                               <span className="truncate">{lnk.label}</span>
@@ -1581,9 +1627,22 @@ export function TitleDetailModal({
                               <span className="text-zinc-600 shrink-0" aria-hidden="true">
                                 ·
                               </span>
-                              <span className="truncate min-w-0">
-                                Submitted by @{lnk.authorName}
-                              </span>
+                              {onSelectUserProfile ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onSelectUserProfile(lnk.authorName)
+                                  }
+                                  title={`View @${lnk.authorName}'s profile`}
+                                  className="truncate min-w-0 hover:text-blue-400 hover:underline underline-offset-2 transition-colors cursor-pointer text-left"
+                                >
+                                  Submitted by @{lnk.authorName}
+                                </button>
+                              ) : (
+                                <span className="truncate min-w-0">
+                                  Submitted by @{lnk.authorName}
+                                </span>
+                              )}
 
                               <span className="text-zinc-600 shrink-0" aria-hidden="true">
                                 ·
@@ -1632,6 +1691,22 @@ export function TitleDetailModal({
                                   Reject
                                 </button>
                               )}
+
+                              <span
+                                title={`${Number(lnk.clickCount || 0).toLocaleString()} link click${
+                                  Number(lnk.clickCount || 0) === 1 ? '' : 's'
+                                }`}
+                                aria-label={`${Number(
+                                  lnk.clickCount || 0
+                                ).toLocaleString()} clicks`}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-mono tabular-nums border border-zinc-800 bg-zinc-950 text-zinc-400"
+                              >
+                                <MousePointerClick
+                                  className="w-3.5 h-3.5"
+                                  aria-hidden="true"
+                                />
+                                {Number(lnk.clickCount || 0).toLocaleString()}
+                              </span>
 
                               <button
                                 type="button"

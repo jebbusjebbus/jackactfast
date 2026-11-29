@@ -25,6 +25,7 @@ import type {
   TvCountdownItem,
   TvMazeSyncStatus,
   TvSeasonGroup,
+  UserProfilePayload,
   VerificationStatus,
 } from '../types/media';
 
@@ -477,6 +478,28 @@ export async function toggleLinkVote(
     `/api/links/${encodeURIComponent(linkId)}/vote`,
     {
       method: 'POST',
+      token,
+    }
+  );
+}
+
+export async function recordLinkClick(linkId: string): Promise<number> {
+  const res = await apiRequest<{ clickCount: number }>(
+    `/api/links/${encodeURIComponent(linkId)}/click`,
+    {
+      method: 'POST',
+    }
+  );
+  return Number(res.clickCount || 0);
+}
+
+export async function fetchUserProfile(
+  handle: string,
+  token?: string | null
+): Promise<UserProfilePayload> {
+  return apiRequest<UserProfilePayload>(
+    `/api/users/${encodeURIComponent(handle)}/profile`,
+    {
       token,
     }
   );

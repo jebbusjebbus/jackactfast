@@ -1,25 +1,30 @@
 import { Fragment, useEffect, useState } from 'react';
-import { Users } from 'lucide-react';
+import { User, Users } from 'lucide-react';
 import { isRenderableLogoSrc } from '../lib/validation';
+import type { AuthUser } from '../types/media';
 
 interface HeaderProps {
   siteTitle?: string;
   siteLogoUrl?: string;
   onlineUsersCount?: number | null;
+  currentUser?: AuthUser | null;
   activeSection: 'movie' | 'tv' | 'countdown' | 'livetv' | 'forum';
   onSelectNav: (
     target: 'movie' | 'tv' | 'countdown' | 'livetv' | 'forum'
   ) => void;
   onOpenSubmit: () => void;
+  onOpenProfile?: (handle: string) => void;
 }
 
 export function Header({
   siteTitle = 'CineArchive',
   siteLogoUrl = '/src/assets/images/site_logo.jpg',
   onlineUsersCount = null,
+  currentUser = null,
   activeSection,
   onSelectNav,
   onOpenSubmit,
+  onOpenProfile,
 }: HeaderProps) {
   const [logoLoadError, setLogoLoadError] = useState(false);
   const safeLogoSrc = isRenderableLogoSrc(siteLogoUrl);
@@ -107,8 +112,21 @@ export function Header({
           })}
         </nav>
 
-        {/* Zone 3: 1 primary action */}
-        <div className="flex items-center shrink-0">
+        {/* Zone 3: User profile & primary action */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          {currentUser && onOpenProfile && (
+            <button
+              type="button"
+              onClick={() => onOpenProfile(currentUser.handle)}
+              title={`View @${currentUser.handle}'s profile`}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <User className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+              <span className="max-w-[120px] truncate">
+                @{currentUser.handle}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenSubmit}

@@ -128,6 +128,7 @@ export interface MediaLinkRecord {
   visibility: 'public';
   authorId: string;
   authorName: string;
+  clickCount: number;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -268,5 +269,25 @@ export interface ForumReplyRecord {
   authorRole: MemberRole;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface UserProfilePayload {
+  profile: {
+    uid: string;
+    handle: string;
+    role: MemberRole;
+    createdAt: number;
+  };
+  links: MediaLinkRecord[];
+  voteCounts: Record<string, number>;
+  stats: {
+    totalLinks: number;
+    verifiedLinks: number;
+    pendingLinks: number;
+    rejectedLinks: number;
+    totalClicks: number;
+    totalUpvotes: number;
+    forumThreadsCount: number;
+  };
 }
 

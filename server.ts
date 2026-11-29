@@ -2518,6 +2518,7 @@ function formatLinkRow(row: Record<string, unknown>) {
     visibility: 'public' as const,
     authorId: String(row.author_id),
     authorName: String(row.author_name),
+    clickCount: Number(row.click_count || 0),
     createdAt: Number(row.created_at || 0),
     updatedAt: Number(row.updated_at || 0),
   };
@@ -3507,10 +3508,25 @@ async function startServer() {
   });
 
   app.delete('/api/links/:id', (req, res) => {
-    const mod = requireModerator(req, res);
-    if (!mod) return;
+    const viewer = requireAuth(req, res);
+    if (!viewer) return;
 
     const linkId = sanitizeText(req.params.id, 128);
+    const existing = db
+      .prepare('SELECT id, author_id FROM media_links WHERE id = ?')
+      .get(linkId) as { id: string; author_id: string } | undefined;
+
+    if (!existing) {
+      res.status(404).json({ error: 'Link not found.' });
+      return;
+    }
+
+    const isModOrAdmin = viewer.role === 'moderator' || viewer.role === 'admin';
+    if (existing.author_id !== viewer.uid && !isModOrAdmin) {
+      res.status(403).json({ error: 'Only the link submitter or a moderator can delete this link.' });
+      return;
+    }
+
     const deleted = withImmediateTransaction(() => {
       db.prepare('DELETE FROM link_votes WHERE link_id = ?').run(linkId);
       db.prepare('DELETE FROM link_reports WHERE link_id = ?').run(linkId);
@@ -3721,6 +3737,143 @@ async function startServer() {
       console.error('Vote toggle error:', err);
       res.status(500).json({ error: 'Unable to update vote.' });
     }
+  });
+
+  app.post('/api/links/:id/click', (req, res) => {
+    const linkId = sanitizeText(req.params.id, 128);
+    if (!linkId) {
+      res.status(400).json({ error: 'Invalid link identifier.' });
+      return;
+    }
+
+    try {
+      const clickCount = withImmediateTransaction(() => {
+        const info = db
+          .prepare(
+            'UPDATE media_links SET click_count = COALESCE(click_count, 0) + 1 WHERE id = ?'
+          )
+          .run(linkId);
+        if (info.changes === 0) {
+          throw new Error('NOT_FOUND');
+        }
+        const row = db
+          .prepare('SELECT click_count FROM media_links WHERE id = ?')
+          .get(linkId) as { click_count: number } | undefined;
+        return Number(row?.click_count ?? 0);
+      });
+
+      res.json({ clickCount });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'NOT_FOUND') {
+        res.status(404).json({ error: 'Link not found.' });
+        return;
+      }
+      console.error('Link click count error:', err);
+      res.status(500).json({ error: 'Unable to record click.' });
+    }
+  });
+
+  app.get('/api/users/:handle/profile', (req, res) => {
+    const rawHandle = sanitizeText(req.params.handle, 64);
+    if (!rawHandle) {
+      res.status(400).json({ error: 'Handle is required.' });
+      return;
+    }
+
+    const userRow = db
+      .prepare(
+        'SELECT id, handle, role, created_at FROM users WHERE handle_lower = ?'
+      )
+      .get(rawHandle.toLowerCase()) as
+      | { id: string; handle: string; role: MemberRole; created_at: number }
+      | undefined;
+
+    if (!userRow) {
+      res.status(404).json({ error: 'User profile not found.' });
+      return;
+    }
+
+    const viewer = getAuthUser(req);
+    const canViewRejected =
+      Boolean(viewer) &&
+      (viewer!.uid === userRow.id ||
+        viewer!.role === 'moderator' ||
+        viewer!.role === 'admin');
+
+    const linkRows = (
+      canViewRejected
+        ? db
+            .prepare(
+              'SELECT * FROM media_links WHERE author_id = ? ORDER BY created_at DESC'
+            )
+            .all(userRow.id)
+        : db
+            .prepare(
+              "SELECT * FROM media_links WHERE author_id = ? AND verification_status != 'rejected' ORDER BY created_at DESC"
+            )
+            .all(userRow.id)
+    ) as Array<Record<string, unknown>>;
+
+    const formattedLinks = linkRows.map(formatLinkRow);
+    const voteCounts: Record<string, number> = {};
+    let totalUpvotes = 0;
+
+    if (formattedLinks.length > 0) {
+      const voteRows = db
+        .prepare(
+          `SELECT link_id, COUNT(*) AS cnt
+           FROM link_votes
+           WHERE link_id IN (${formattedLinks.map(() => '?').join(',')})
+           GROUP BY link_id`
+        )
+        .all(...formattedLinks.map((l) => l.id)) as Array<{
+        link_id: string;
+        cnt: number;
+      }>;
+
+      for (const vr of voteRows) {
+        const count = Number(vr.cnt || 0);
+        voteCounts[String(vr.link_id)] = count;
+        totalUpvotes += count;
+      }
+    }
+
+    const forumThreadRow = db
+      .prepare(
+        'SELECT COUNT(*) AS cnt FROM forum_threads WHERE author_id = ?'
+      )
+      .get(userRow.id) as { cnt: number } | undefined;
+
+    let verifiedLinks = 0;
+    let pendingLinks = 0;
+    let rejectedLinks = 0;
+    let totalClicks = 0;
+    for (const lnk of formattedLinks) {
+      if (lnk.verificationStatus === 'verified') verifiedLinks += 1;
+      else if (lnk.verificationStatus === 'pending') pendingLinks += 1;
+      else if (lnk.verificationStatus === 'rejected') rejectedLinks += 1;
+      totalClicks += Number(lnk.clickCount || 0);
+    }
+
+    res.json({
+      profile: {
+        uid: userRow.id,
+        handle: userRow.handle,
+        role: userRow.role,
+        createdAt: Number(userRow.created_at || 0),
+      },
+      links: formattedLinks,
+      voteCounts,
+      stats: {
+        totalLinks: formattedLinks.length,
+        verifiedLinks,
+        pendingLinks,
+        rejectedLinks,
+        totalClicks,
+        totalUpvotes,
+        forumThreadsCount: Number(forumThreadRow?.cnt ?? 0),
+      },
+    });
   });
 
   app.get('/api/admin/members', (req, res) => {
