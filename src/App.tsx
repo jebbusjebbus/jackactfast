@@ -1678,21 +1678,6 @@ export default function App() {
                           ? `TV Shows (${totalTvCount.toLocaleString()})`
                           : 'TV Shows',
                     },
-                    { id: 'countdown', label: 'TV Countdown' },
-                    {
-                      id: 'livetv',
-                      label:
-                        liveTvChannels.length > 0
-                          ? `Live TV (${liveTvChannels.length})`
-                          : 'Live TV',
-                    },
-                    {
-                      id: 'forum',
-                      label:
-                        forumThreads.length > 0
-                          ? `Forum (${forumThreads.length})`
-                          : 'Forum',
-                    },
                     ...(isTrustedSubmitter
                       ? [
                           {
@@ -1704,7 +1689,6 @@ export default function App() {
                           },
                         ]
                       : []),
-                    { id: 'community', label: 'With Links' },
                   ] as const
                 ).map((tab) => (
                   <button
