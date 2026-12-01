@@ -7,6 +7,7 @@ import {
   Flag,
   Plus,
   RotateCcw,
+  Search,
   ShieldCheck,
   Trash2,
   X,
@@ -181,6 +182,21 @@ export function ModerationConsoleModal({
   const [statusFilter, setStatusFilter] = useState<VerificationStatus | 'all'>(
     'pending'
   );
+  const [queueSearch, setQueueSearch] = useState('');
+  const [queueSort, setQueueSort] = useState<
+    | 'newest'
+    | 'oldest'
+    | 'title_asc'
+    | 'title_desc'
+    | 'domain_asc'
+    | 'author_asc'
+    | 'clicks_desc'
+  >('newest');
+  const [queueDomainFilter, setQueueDomainFilter] = useState('all');
+  const [queueMediaTypeFilter, setQueueMediaTypeFilter] = useState<
+    'all' | 'movie' | 'tv'
+  >('all');
+  const [queueVisibleLimit, setQueueVisibleLimit] = useState(50);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -252,12 +268,23 @@ export function ModerationConsoleModal({
     if (isOpen) {
       setActiveTab(initialTab);
       setSelectedAdSlot(initialAdSlot);
+      setQueueVisibleLimit(50);
       setError(null);
       setTvMazeNote(null);
       setTmdbNote(null);
       setLiveTvNote(null);
     }
   }, [isOpen, initialTab, initialAdSlot]);
+
+  useEffect(() => {
+    setQueueVisibleLimit(50);
+  }, [
+    statusFilter,
+    queueSearch,
+    queueSort,
+    queueDomainFilter,
+    queueMediaTypeFilter,
+  ]);
 
   useEffect(() => {
     setDraftDomains(linkSettings.allowedDomains);
@@ -351,13 +378,118 @@ export function ModerationConsoleModal({
     return Array.from(grouped.values());
   }, [links, reports]);
 
+  const statusScopedLinks = useMemo(
+    () =>
+      links.filter((l) =>
+        statusFilter === 'all' ? true : l.verificationStatus === statusFilter
+      ),
+    [links, statusFilter]
+  );
+
+  const queueDomainOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const l of statusScopedLinks) {
+      if (!l.domain) continue;
+      counts.set(l.domain, (counts.get(l.domain) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) =>
+      a[0].localeCompare(b[0])
+    );
+  }, [statusScopedLinks]);
+
+  const filteredLinks = useMemo(() => {
+    let list = statusScopedLinks;
+
+    if (queueMediaTypeFilter !== 'all') {
+      list = list.filter((l) => l.mediaType === queueMediaTypeFilter);
+    }
+
+    if (queueDomainFilter !== 'all') {
+      list = list.filter((l) => l.domain === queueDomainFilter);
+    }
+
+    const q = queueSearch.trim().toLowerCase();
+    if (q) {
+      list = list.filter((l) => {
+        const seTag = formatSeasonEpisodeTag(l)?.toLowerCase() ?? '';
+        const seCompact =
+          l.seasonNumber && l.episodeNumber
+            ? `s${l.seasonNumber}e${l.episodeNumber}`
+            : '';
+        return (
+          l.mediaTitle.toLowerCase().includes(q) ||
+          l.label.toLowerCase().includes(q) ||
+          l.url.toLowerCase().includes(q) ||
+          l.domain.toLowerCase().includes(q) ||
+          l.authorName.toLowerCase().includes(q) ||
+          (l.verifiedByName && l.verifiedByName.toLowerCase().includes(q)) ||
+          (l.episodeTitle && l.episodeTitle.toLowerCase().includes(q)) ||
+          seTag.includes(q) ||
+          seCompact.includes(q)
+        );
+      });
+    }
+
+    const sorted = [...list];
+    sorted.sort((a, b) => {
+      if (queueSort === 'oldest') {
+        return Number(a.createdAt || 0) - Number(b.createdAt || 0);
+      }
+      if (queueSort === 'title_asc' || queueSort === 'title_desc') {
+        const titleCmp = a.mediaTitle.localeCompare(b.mediaTitle, undefined, {
+          sensitivity: 'base',
+        });
+        if (titleCmp !== 0) {
+          return queueSort === 'title_asc' ? titleCmp : -titleCmp;
+        }
+        const seasonDiff = (a.seasonNumber ?? 0) - (b.seasonNumber ?? 0);
+        if (seasonDiff !== 0) return seasonDiff;
+        const epDiff = (a.episodeNumber ?? 0) - (b.episodeNumber ?? 0);
+        if (epDiff !== 0) return epDiff;
+        return Number(b.createdAt || 0) - Number(a.createdAt || 0);
+      }
+      if (queueSort === 'domain_asc') {
+        const domCmp = a.domain.localeCompare(b.domain, undefined, {
+          sensitivity: 'base',
+        });
+        if (domCmp !== 0) return domCmp;
+        return a.mediaTitle.localeCompare(b.mediaTitle, undefined, {
+          sensitivity: 'base',
+        });
+      }
+      if (queueSort === 'author_asc') {
+        const authCmp = a.authorName.localeCompare(b.authorName, undefined, {
+          sensitivity: 'base',
+        });
+        if (authCmp !== 0) return authCmp;
+        return Number(b.createdAt || 0) - Number(a.createdAt || 0);
+      }
+      if (queueSort === 'clicks_desc') {
+        const clickDiff = Number(b.clickCount || 0) - Number(a.clickCount || 0);
+        if (clickDiff !== 0) return clickDiff;
+      }
+      return Number(b.createdAt || 0) - Number(a.createdAt || 0);
+    });
+
+    return sorted;
+  }, [
+    statusScopedLinks,
+    queueMediaTypeFilter,
+    queueDomainFilter,
+    queueSearch,
+    queueSort,
+  ]);
+
   if (!isOpen) return null;
 
   const isAdmin = currentRole === 'admin';
   const isModerator = currentRole === 'moderator' || isAdmin;
-  const filteredLinks = links.filter((l) =>
-    statusFilter === 'all' ? true : l.verificationStatus === statusFilter
-  );
+  const visibleQueueLinks = filteredLinks.slice(0, queueVisibleLimit);
+  const hasQueueFilters =
+    queueSearch.trim().length > 0 ||
+    queueDomainFilter !== 'all' ||
+    queueMediaTypeFilter !== 'all' ||
+    queueSort !== 'newest';
 
   const pendingCount = links.filter(
     (l) => l.verificationStatus === 'pending'
@@ -858,7 +990,10 @@ export function ModerationConsoleModal({
                     <button
                       key={f.id}
                       type="button"
-                      onClick={() => setStatusFilter(f.id)}
+                      onClick={() => {
+                        setStatusFilter(f.id);
+                        setQueueDomainFilter('all');
+                      }}
                       className={`px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                         statusFilter === f.id
                           ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs dark:shadow-none'
@@ -869,61 +1004,172 @@ export function ModerationConsoleModal({
                     </button>
                   ))}
                 </div>
+
+                <div className="flex items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
+                  <span>
+                    Showing {visibleQueueLinks.length.toLocaleString()} of{' '}
+                    {filteredLinks.length.toLocaleString()}
+                  </span>
+                  {hasQueueFilters && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQueueSearch('');
+                        setQueueSort('newest');
+                        setQueueDomainFilter('all');
+                        setQueueMediaTypeFilter('all');
+                      }}
+                      className="font-sans font-medium text-blue-600 dark:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
+                    >
+                      Reset filters
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Search, Sort & Domain Filters */}
+              <div className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+                <div className="relative lg:col-span-5">
+                  <Search
+                    className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={queueSearch}
+                    onChange={(e) => setQueueSearch(e.target.value)}
+                    placeholder="Search title, URL, domain, @user, or S1 E1..."
+                    aria-label="Search links in verification queue"
+                    className="w-full pl-8 pr-8 py-2 text-xs bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  />
+                  {queueSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setQueueSearch('')}
+                      aria-label="Clear link search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <select
+                  value={queueSort}
+                  onChange={(e) =>
+                    setQueueSort(
+                      e.target.value as
+                        | 'newest'
+                        | 'oldest'
+                        | 'title_asc'
+                        | 'title_desc'
+                        | 'domain_asc'
+                        | 'author_asc'
+                        | 'clicks_desc'
+                    )
+                  }
+                  aria-label="Sort links"
+                  className="lg:col-span-3 px-2.5 py-2 text-xs bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
+                >
+                  <option value="newest">Sort: Newest First</option>
+                  <option value="oldest">Sort: Oldest First</option>
+                  <option value="title_asc">Sort: Title (A–Z)</option>
+                  <option value="title_desc">Sort: Title (Z–A)</option>
+                  <option value="domain_asc">Sort: Domain (A–Z)</option>
+                  <option value="author_asc">Sort: Submitter (@A–Z)</option>
+                  <option value="clicks_desc">Sort: Most Clicked</option>
+                </select>
+
+                <select
+                  value={queueDomainFilter}
+                  onChange={(e) => setQueueDomainFilter(e.target.value)}
+                  aria-label="Filter links by domain"
+                  className="lg:col-span-2 px-2.5 py-2 text-xs bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
+                >
+                  <option value="all">All Domains</option>
+                  {queueDomainOptions.map(([domain, count]) => (
+                    <option key={domain} value={domain}>
+                      {domain} ({count})
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={queueMediaTypeFilter}
+                  onChange={(e) =>
+                    setQueueMediaTypeFilter(
+                      e.target.value as 'all' | 'movie' | 'tv'
+                    )
+                  }
+                  aria-label="Filter links by media type"
+                  className="lg:col-span-2 px-2.5 py-2 text-xs bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
+                >
+                  <option value="all">Movies &amp; TV</option>
+                  <option value="movie">Movies Only</option>
+                  <option value="tv">TV Shows Only</option>
+                </select>
               </div>
 
               {filteredLinks.length === 0 ? (
                 <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-10 text-center text-sm text-zinc-600 dark:text-zinc-400">
-                  No links in this verification view.
+                  {statusScopedLinks.length === 0
+                    ? 'No links in this verification view.'
+                    : 'No links match your search or filter selection.'}
                 </div>
               ) : (
-                <div className="divide-y divide-zinc-200 dark:divide-zinc-800 border-t border-b border-zinc-200 dark:border-zinc-800">
-                  {filteredLinks.map((lnk) => {
-                    const href = isRenderableHref(lnk.url);
-                    const isBusy = busyId === lnk.id;
+                <>
+                  <div className="divide-y divide-zinc-200 dark:divide-zinc-800 border-t border-b border-zinc-200 dark:border-zinc-800">
+                    {visibleQueueLinks.map((lnk) => {
+                      const href = isRenderableHref(lnk.url);
+                      const isBusy = busyId === lnk.id;
 
-                    return (
-                      <div
-                        key={lnk.id}
-                        className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400 mb-1">
-                            <span className="font-semibold text-zinc-950 dark:text-zinc-100">
-                              {lnk.mediaTitle}
-                            </span>
-                            {(() => {
-                              const seTag = formatSeasonEpisodeTag(lnk);
-                              if (!seTag) return null;
-                              return (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="font-mono text-zinc-700 dark:text-zinc-300">
-                                    {seTag}
-                                  </span>
-                                </>
-                              );
-                            })()}
-                            <span aria-hidden="true">·</span>
-                            <span>{LINK_CATEGORY_LABELS[lnk.linkType]}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>Submitted by @{lnk.authorName}</span>
-                            <span aria-hidden="true">·</span>
-                            <span
-                              className={
-                                lnk.verificationStatus === 'verified'
-                                  ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                      return (
+                        <div
+                          key={lnk.id}
+                          className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400 mb-1">
+                              <span className="font-semibold text-zinc-950 dark:text-zinc-100">
+                                {lnk.mediaTitle}
+                              </span>
+                              {(() => {
+                                const seTag = formatSeasonEpisodeTag(lnk);
+                                if (!seTag) return null;
+                                return (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="font-mono text-zinc-700 dark:text-zinc-300">
+                                      {seTag}
+                                    </span>
+                                  </>
+                                );
+                              })()}
+                              <span aria-hidden="true">·</span>
+                              <span>{LINK_CATEGORY_LABELS[lnk.linkType]}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>Submitted by @{lnk.authorName}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                                {Number(lnk.clickCount || 0).toLocaleString()} clicks
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span
+                                className={
+                                  lnk.verificationStatus === 'verified'
+                                    ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                                    : lnk.verificationStatus === 'rejected'
+                                      ? 'text-red-700 dark:text-red-400 font-medium'
+                                      : 'text-amber-700 dark:text-amber-400 font-medium'
+                                }
+                              >
+                                {lnk.verificationStatus === 'verified'
+                                  ? `Verified${lnk.verifiedByName ? ` by @${lnk.verifiedByName}` : ''}`
                                   : lnk.verificationStatus === 'rejected'
-                                    ? 'text-red-700 dark:text-red-400 font-medium'
-                                    : 'text-amber-700 dark:text-amber-400 font-medium'
-                              }
-                            >
-                              {lnk.verificationStatus === 'verified'
-                                ? `Verified${lnk.verifiedByName ? ` by @${lnk.verifiedByName}` : ''}`
-                                : lnk.verificationStatus === 'rejected'
-                                  ? 'Rejected'
-                                  : 'Pending verification'}
-                            </span>
-                          </div>
+                                    ? 'Rejected'
+                                    : 'Pending verification'}
+                              </span>
+                            </div>
 
                           {href ? (
                             <a
@@ -1023,7 +1269,29 @@ export function ModerationConsoleModal({
                       </div>
                     );
                   })}
-                </div>
+                  </div>
+
+                  {filteredLinks.length > visibleQueueLinks.length && (
+                    <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setQueueVisibleLimit((prev) => prev + 50)}
+                        className="px-4 py-2 text-xs font-medium bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-400 transition-colors cursor-pointer"
+                      >
+                        Load 50 More (
+                        {(filteredLinks.length - visibleQueueLinks.length).toLocaleString()}{' '}
+                        remaining)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQueueVisibleLimit(filteredLinks.length)}
+                        className="px-4 py-2 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-500 dark:hover:border-zinc-400 transition-colors cursor-pointer"
+                      >
+                        Show All ({filteredLinks.length.toLocaleString()})
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}
