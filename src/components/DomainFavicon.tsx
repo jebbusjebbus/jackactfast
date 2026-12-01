@@ -49,7 +49,7 @@ export function DomainFavicon({
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex items-center justify-center bg-zinc-950 border border-zinc-800 shrink-0 overflow-hidden ${containerSize} ${className}`}
+      className={`inline-flex items-center justify-center bg-zinc-100 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 shrink-0 overflow-hidden ${containerSize} ${className}`}
     >
       {stage !== 'fallback' && src ? (
         <img

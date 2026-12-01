@@ -525,19 +525,19 @@ export function TitleDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="detail-modal-title"
       onClick={onClose}
     >
       <div
-        className="bg-zinc-900 border border-zinc-800 text-zinc-100 w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl"
+        className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Bar */}
-        <div className="sticky top-0 z-10 bg-zinc-900 border-b border-zinc-800 px-6 py-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 text-xs text-zinc-400 truncate">
+        <div className="sticky top-0 z-10 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 px-6 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400 truncate">
             <span>{isTv ? 'Television Series' : 'Feature Film'}</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums">{item.releaseYear}</span>
@@ -552,7 +552,7 @@ export function TitleDetailModal({
             type="button"
             onClick={onClose}
             aria-label="Close detail view"
-            className="w-10 h-10 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+            className="w-10 h-10 flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -560,9 +560,9 @@ export function TitleDetailModal({
 
         <div className="p-6 lg:p-8">
           {/* Editorial 2-column split */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-8 border-b border-zinc-800">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-8 border-b border-zinc-200 dark:border-zinc-800">
             <div className="md:col-span-4">
-              <div className="aspect-[2/3] w-full bg-zinc-950 border border-zinc-800 overflow-hidden">
+              <div className="aspect-[2/3] w-full bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
                 <PosterImage
                   src={item.posterUrl}
                   alt={`${item.title} poster`}
@@ -576,12 +576,12 @@ export function TitleDetailModal({
               <div>
                 <h2
                   id="detail-modal-title"
-                  className="font-serif text-3xl lg:text-4xl font-semibold text-zinc-50 tracking-tight leading-tight text-balance"
+                  className="font-serif text-3xl lg:text-4xl font-semibold text-zinc-950 dark:text-zinc-50 tracking-tight leading-tight text-balance"
                 >
                   {item.title}
                 </h2>
 
-                <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-400">
+                <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-600 dark:text-zinc-400">
                   <span>{item.genres.join(' · ')}</span>
                   {item.creatorOrNetwork && (
                     <>
@@ -600,14 +600,14 @@ export function TitleDetailModal({
                   {item.rating !== null && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums text-zinc-100 font-medium">
+                      <span className="font-mono tabular-nums text-zinc-900 dark:text-zinc-100 font-medium">
                         {item.rating.toFixed(1)}/10 rating
                       </span>
                     </>
                   )}
                 </div>
 
-                <p className="mt-5 text-[15px] text-zinc-300 leading-relaxed max-w-prose">
+                <p className="mt-5 text-[15px] text-zinc-700 dark:text-zinc-300 leading-relaxed max-w-prose">
                   {item.description}
                 </p>
 
@@ -623,7 +623,7 @@ export function TitleDetailModal({
 
                   if (safeAdImageUrl) {
                     const bannerInner = (
-                      <div className="relative w-[500px] h-[100px] max-w-full overflow-hidden bg-zinc-950 border border-zinc-800 group">
+                      <div className="relative w-[500px] h-[100px] max-w-full overflow-hidden bg-zinc-950 border border-zinc-300 dark:border-zinc-800 group">
                         <img
                           src={safeAdImageUrl}
                           alt={modalAd.title || 'Sponsored advertisement'}
@@ -634,7 +634,7 @@ export function TitleDetailModal({
                           Ad
                         </span>
                         {(modalAd.title || modalAd.ctaLabel) && (
-                          <div className="absolute inset-x-0 bottom-0 px-2.5 py-1.5 flex items-center justify-between gap-2">
+                          <div className="absolute inset-x-0 bottom-0 px-2.5 py-1.5 flex items-center justify-between gap-2 bg-gradient-to-t from-black/70 to-transparent">
                             {modalAd.title && (
                               <span className="text-xs font-medium text-white truncate">
                                 {modalAd.title}
@@ -677,7 +677,7 @@ export function TitleDetailModal({
                             type="button"
                             onClick={onConfigureAd}
                             aria-label="Edit 500x100 ad slot"
-                            className="absolute top-1.5 right-1.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium bg-zinc-950/90 text-zinc-200 border border-zinc-700 hover:border-zinc-400 cursor-pointer"
+                            className="absolute top-1.5 right-1.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium bg-white/95 dark:bg-zinc-950/90 text-zinc-800 dark:text-zinc-200 border border-zinc-300 dark:border-zinc-700 hover:border-zinc-500 dark:hover:border-zinc-400 cursor-pointer"
                           >
                             <Settings2 className="w-2.5 h-2.5" aria-hidden="true" />
                             Edit
@@ -689,14 +689,14 @@ export function TitleDetailModal({
 
                   if (hasAdCopy) {
                     const cardInner = (
-                      <div className="w-[500px] h-[100px] max-w-full bg-zinc-950 border border-zinc-800 hover:border-zinc-700 px-3.5 py-2.5 flex flex-col justify-between transition-colors group">
+                      <div className="w-[500px] h-[100px] max-w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-700 px-3.5 py-2.5 flex flex-col justify-between transition-colors group">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[9px] font-mono uppercase tracking-widest text-zinc-400">
+                          <span className="text-[9px] font-mono uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
                             Sponsored · 500×100
                           </span>
                           {safeAdTargetUrl && (
                             <ArrowUpRight
-                              className="w-3.5 h-3.5 text-zinc-400 group-hover:text-blue-400 shrink-0"
+                              className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 shrink-0"
                               aria-hidden="true"
                             />
                           )}
@@ -704,12 +704,12 @@ export function TitleDetailModal({
                         <div className="flex items-end justify-between gap-3 min-w-0">
                           <div className="min-w-0">
                             {modalAd.title && (
-                              <p className="text-sm font-semibold text-zinc-100 truncate">
+                              <p className="text-sm font-semibold text-zinc-950 dark:text-zinc-100 truncate">
                                 {modalAd.title}
                               </p>
                             )}
                             {modalAd.subtitle && (
-                              <p className="text-[11px] text-zinc-400 truncate mt-0.5">
+                              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate mt-0.5">
                                 {modalAd.subtitle}
                               </p>
                             )}
@@ -742,7 +742,7 @@ export function TitleDetailModal({
                             type="button"
                             onClick={onConfigureAd}
                             aria-label="Edit 500x100 ad slot"
-                            className="absolute top-1.5 right-1.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium bg-zinc-900 text-zinc-200 border border-zinc-700 hover:border-zinc-400 cursor-pointer"
+                            className="absolute top-1.5 right-1.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border border-zinc-300 dark:border-zinc-700 hover:border-zinc-500 dark:hover:border-zinc-400 cursor-pointer"
                           >
                             <Settings2 className="w-2.5 h-2.5" aria-hidden="true" />
                             Edit
@@ -753,16 +753,16 @@ export function TitleDetailModal({
                   }
 
                   return (
-                    <div className="mt-5 w-[500px] h-[100px] max-w-full border border-dashed border-zinc-700 bg-zinc-950/70 px-4 py-3 flex items-center justify-between gap-3">
+                    <div className="mt-5 w-[500px] h-[100px] max-w-full border border-dashed border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950/70 px-4 py-3 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 shrink-0 flex items-center justify-center bg-zinc-900 border border-zinc-800 text-zinc-400">
+                        <div className="w-8 h-8 shrink-0 flex items-center justify-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
                           <Megaphone className="w-4 h-4" aria-hidden="true" />
                         </div>
                         <div className="min-w-0">
-                          <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+                          <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
                             Ad Space · 500×100
                           </p>
-                          <p className="text-xs font-medium text-zinc-200 truncate">
+                          <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate">
                             Sponsor Banner Placement
                           </p>
                         </div>
@@ -771,7 +771,7 @@ export function TitleDetailModal({
                         <button
                           type="button"
                           onClick={onConfigureAd}
-                          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium bg-zinc-100 text-zinc-950 hover:bg-white transition-colors cursor-pointer whitespace-nowrap"
+                          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-white transition-colors cursor-pointer whitespace-nowrap"
                         >
                           <Settings2 className="w-3 h-3" aria-hidden="true" />
                           Configure
@@ -805,7 +805,7 @@ export function TitleDetailModal({
                   <button
                     type="button"
                     onClick={() => onDeleteSubmittedTitle?.(item.submittedDocId!)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-300 hover:bg-red-950/60 border border-red-800/80 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/60 border border-red-300 dark:border-red-800/80 transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     Remove Entry
@@ -819,13 +819,13 @@ export function TitleDetailModal({
           {showAddForm && (
             <div
               ref={addFormRef}
-              className="py-6 border-b border-zinc-800 bg-zinc-950 px-5 mt-6 border border-zinc-800"
+              className="py-6 bg-zinc-50 dark:bg-zinc-950 px-5 mt-6 border border-zinc-200 dark:border-zinc-800"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
-                <h3 className="font-serif text-xl font-semibold text-zinc-50">
+                <h3 className="font-serif text-xl font-semibold text-zinc-950 dark:text-zinc-50">
                   Submit Link for {item.title}
                 </h3>
-                <span className="text-xs font-mono tabular-nums text-zinc-400">
+                <span className="text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
                   {activeDomain
                     ? `${activeDomain}: ${domainSlotLinkCount} / ${linkSettings.maxLinksPerTitle}`
                     : `Max ${linkSettings.maxLinksPerTitle} per approved domain`}
@@ -834,34 +834,34 @@ export function TitleDetailModal({
                     : ''}
                 </span>
               </div>
-              <p className="text-xs text-zinc-400 mb-4">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 mb-4">
                 Approved domains: {linkSettings.allowedDomains.join(' · ')}
               </p>
 
               {!user ? (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-3">
-                  <p className="text-sm text-zinc-300">
+                  <p className="text-sm text-zinc-700 dark:text-zinc-300">
                     Log in or create an anonymous handle to submit links to this title.
                   </p>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => onOpenAuth('login')}
-                      className="px-4 py-2.5 text-sm font-medium border border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-zinc-500 transition-colors cursor-pointer whitespace-nowrap"
+                      className="px-4 py-2.5 text-sm font-medium border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 hover:border-zinc-500 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Log In
                     </button>
                     <button
                       type="button"
                       onClick={() => onOpenAuth('signup')}
-                      className="px-4 py-2.5 text-sm font-medium bg-zinc-100 text-zinc-950 hover:bg-white transition-colors cursor-pointer whitespace-nowrap"
+                      className="px-4 py-2.5 text-sm font-medium bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-white transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Create Account
                     </button>
                   </div>
                 </div>
               ) : userCapReached ? (
-                <div className="p-3 text-xs text-amber-200 bg-amber-950/60 border border-amber-800/80">
+                <div className="p-3 text-xs text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800/80">
                   You have reached your personal submission cap ({linkSettings.maxLinksPerUser} links).
                 </div>
               ) : (
@@ -869,24 +869,24 @@ export function TitleDetailModal({
                   {formError && (
                     <div
                       role="alert"
-                      className="p-3 text-xs text-red-300 bg-red-950/60 border border-red-800/80"
+                      className="p-3 text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/60 border border-red-300 dark:border-red-800/80"
                     >
                       {formError}
                     </div>
                   )}
 
                   {isTv && (
-                    <div className="border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
+                    <div className="border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-3">
-                          <p className="text-xs font-semibold text-zinc-200 uppercase tracking-wider font-mono">
+                          <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 uppercase tracking-wider font-mono">
                             Season &amp; Episode
                           </p>
                           {tvSeasons.length > 0 && (
                             <button
                               type="button"
                               onClick={() => setCustomEpisodeInput((prev) => !prev)}
-                              className="text-xs font-medium text-blue-400 hover:text-blue-300 underline underline-offset-2 cursor-pointer"
+                              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 underline underline-offset-2 cursor-pointer"
                             >
                               {customEpisodeInput
                                 ? 'Use Episode List'
@@ -894,7 +894,7 @@ export function TitleDetailModal({
                             </button>
                           )}
                         </div>
-                        <span className="text-xs font-mono tabular-nums text-zinc-400">
+                        <span className="text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
                           {activeDomain
                             ? domainSlotCapReached
                               ? `${activeDomain} full (${domainSlotLinkCount}/${linkSettings.maxLinksPerTitle})`
@@ -906,7 +906,7 @@ export function TitleDetailModal({
                       {tvSeasons.length > 0 && !customEpisodeInput ? (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
-                            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                               Season
                             </label>
                             <select
@@ -916,7 +916,7 @@ export function TitleDetailModal({
                                 setFormEpisode('');
                                 setFormEpisodeTitle('');
                               }}
-                              className="w-full px-3 py-2.5 text-sm bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                              className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
                             >
                               <option value="">Series-Wide (All Seasons)</option>
                               {tvSeasons.map((s) => (
@@ -928,7 +928,7 @@ export function TitleDetailModal({
                           </div>
 
                           <div>
-                            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                               Episode
                             </label>
                             <select
@@ -942,7 +942,7 @@ export function TitleDetailModal({
                                 );
                                 setFormEpisodeTitle(matched ? matched.name : '');
                               }}
-                              className="w-full px-3 py-2.5 text-sm bg-zinc-900 border border-zinc-700 text-zinc-100 disabled:opacity-50 focus:outline-none focus:border-blue-500"
+                              className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 disabled:opacity-50 focus:outline-none focus:border-blue-500"
                             >
                               <option value="">
                                 {parsedFormSeason !== null
@@ -960,7 +960,7 @@ export function TitleDetailModal({
                       ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                           <div>
-                            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                               Season # (Optional)
                             </label>
                             <input
@@ -976,11 +976,11 @@ export function TitleDetailModal({
                                   setFormEpisodeTitle('');
                                 }
                               }}
-                              className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                              className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                             />
                           </div>
                           <div>
-                            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                               Episode # (Optional)
                             </label>
                             <input
@@ -996,11 +996,11 @@ export function TitleDetailModal({
                                 setFormEpisode(e.target.value);
                                 if (!e.target.value) setFormEpisodeTitle('');
                               }}
-                              className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 disabled:opacity-50 focus:outline-none focus:border-blue-500"
+                              className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 disabled:opacity-50 focus:outline-none focus:border-blue-500"
                             />
                           </div>
                           <div>
-                            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                               Episode Title (Optional)
                             </label>
                             <input
@@ -1010,7 +1010,7 @@ export function TitleDetailModal({
                               placeholder="e.g., Pilot"
                               value={formEpisodeTitle}
                               onChange={(e) => setFormEpisodeTitle(e.target.value)}
-                              className="w-full px-3 py-2.5 text-sm bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 disabled:opacity-50 focus:outline-none focus:border-blue-500"
+                              className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 disabled:opacity-50 focus:outline-none focus:border-blue-500"
                             />
                           </div>
                         </div>
@@ -1020,7 +1020,7 @@ export function TitleDetailModal({
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div className="sm:col-span-2">
-                      <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                         Destination URL (Approved Domains Only)
                       </label>
                       <input
@@ -1030,19 +1030,19 @@ export function TitleDetailModal({
                         placeholder="https://streamcash.to/..."
                         value={url}
                         onChange={(e) => setUrl(e.target.value)}
-                        className="w-full px-3 py-2.5 text-sm bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                        className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                         Quality (Required)
                       </label>
                       <select
                         required
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
-                        className="w-full px-3 py-2.5 text-sm bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                        className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
                       >
                         <option value="">Select quality...</option>
                         {LINK_QUALITY_OPTIONS.map((q) => (
@@ -1058,14 +1058,14 @@ export function TitleDetailModal({
                     <button
                       type="button"
                       onClick={() => setShowAddForm(false)}
-                      className="px-4 py-2 text-sm text-zinc-400 hover:text-zinc-100 cursor-pointer"
+                      className="px-4 py-2 text-sm text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 cursor-pointer"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
                       disabled={submitting || domainSlotCapReached}
-                      className="px-5 py-2.5 text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:bg-zinc-800 disabled:text-zinc-500 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      className="px-5 py-2.5 text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:bg-zinc-200 dark:disabled:bg-zinc-800 disabled:text-zinc-500 disabled:cursor-not-allowed transition-colors cursor-pointer"
                     >
                       {domainSlotCapReached
                         ? `Domain Limit Reached (${activeDomain})`
@@ -1083,11 +1083,11 @@ export function TitleDetailModal({
           <div className="pt-8 space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-serif text-xl font-semibold text-zinc-50">
+                <h3 className="font-serif text-xl font-semibold text-zinc-950 dark:text-zinc-50">
                   {isTv ? 'Seasons, Episodes & Submitted Links' : 'Community Submitted Links'}
                 </h3>
                 {isTv && episodeRefreshNote && (
-                  <p className="text-xs text-zinc-400 mt-1">{episodeRefreshNote}</p>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">{episodeRefreshNote}</p>
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-3">
@@ -1098,7 +1098,7 @@ export function TitleDetailModal({
                     type="button"
                     disabled={refreshingEpisodes}
                     onClick={handleRefreshEpisodes}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-zinc-950 border border-zinc-700 text-zinc-200 hover:border-zinc-400 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-400 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <RefreshCw
                       className={`w-3.5 h-3.5 ${refreshingEpisodes ? 'animate-spin' : ''}`}
@@ -1118,7 +1118,7 @@ export function TitleDetailModal({
                       );
                       openAddForEpisode(targetSeason, maxEp + 1, '', true);
                     }}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-zinc-950 border border-zinc-700 text-blue-400 hover:border-blue-500 hover:text-blue-300 transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-blue-600 dark:text-blue-400 hover:border-blue-500 hover:text-blue-500 dark:hover:text-blue-300 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                     New Episode
@@ -1128,7 +1128,7 @@ export function TitleDetailModal({
                   value={hostOrderMode}
                   onChange={(e) => setHostOrderMode(e.target.value as HostOrderMode)}
                   aria-label="Host display order"
-                  className="px-2.5 py-1.5 text-xs bg-zinc-950 border border-zinc-700 text-zinc-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+                  className="px-2.5 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-blue-500 cursor-pointer"
                 >
                   <option value="policy">Order: Host Priority</option>
                   <option value="votes">Order: Most Upvoted</option>
@@ -1139,13 +1139,13 @@ export function TitleDetailModal({
                   <button
                     type="button"
                     onClick={onConfigureHostOrder}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-zinc-950 border border-zinc-700 text-zinc-200 hover:border-zinc-400 transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-400 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Settings2 className="w-3.5 h-3.5" aria-hidden="true" />
                     Reorder Hosts
                   </button>
                 )}
-                <span className="text-xs font-mono tabular-nums text-zinc-400">
+                <span className="text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
                   {isTv
                     ? `${sortedLinks.length} links · max ${linkSettings.maxLinksPerTitle} per domain/episode`
                     : `${effectiveTitleCount} ${effectiveTitleCount === 1 ? 'link' : 'links'} · max ${linkSettings.maxLinksPerTitle} per domain`}
@@ -1156,20 +1156,20 @@ export function TitleDetailModal({
             {isTv ? (
               <div className="space-y-4">
                 {loadingSeasons && availableSeasonNumbers.length === 0 && (
-                  <p className="text-xs text-zinc-400 font-mono">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 font-mono">
                     Loading seasons and episodes from TVMaze...
                   </p>
                 )}
 
                 {availableSeasonNumbers.length === 0 && !loadingSeasons ? (
-                  <div className="border border-zinc-800 bg-zinc-950 p-8 text-center">
-                    <p className="text-sm text-zinc-400 mb-3">
+                  <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-8 text-center">
+                    <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-3">
                       No season or episode links have been submitted for this series yet.
                     </p>
                     <button
                       type="button"
                       onClick={() => openAddForEpisode(1, 1, '')}
-                      className="text-sm font-medium text-blue-400 hover:text-blue-300 underline underline-offset-4 cursor-pointer"
+                      className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 underline underline-offset-4 cursor-pointer"
                     >
                       Submit first Season 1 · Episode 1 link
                     </button>
@@ -1178,7 +1178,7 @@ export function TitleDetailModal({
                   <>
                     {/* Season Tabs */}
                     <div
-                      className="flex items-center gap-1 p-1 bg-zinc-950 border border-zinc-800 overflow-x-auto"
+                      className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 overflow-x-auto"
                       role="tablist"
                       aria-label="Select TV season"
                     >
@@ -1196,8 +1196,8 @@ export function TitleDetailModal({
                             onClick={() => setSelectedSeasonNumber(sNum)}
                             className={`px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                               active
-                                ? 'bg-zinc-800 text-zinc-50'
-                                : 'text-zinc-400 hover:text-zinc-100'
+                                ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
                             }`}
                           >
                             Season {sNum}
@@ -1209,9 +1209,9 @@ export function TitleDetailModal({
 
                     {/* Episode Tabs under Selected Season */}
                     {selectedSeasonNumber !== null && (
-                      <div className="border border-zinc-800 bg-zinc-950">
+                      <div className="border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
                         <div
-                          className="flex items-center gap-1 p-1.5 border-b border-zinc-800 overflow-x-auto bg-zinc-950"
+                          className="flex items-center gap-1 p-1.5 border-b border-zinc-200 dark:border-zinc-800 overflow-x-auto bg-zinc-50 dark:bg-zinc-950"
                           role="tablist"
                           aria-label={`Select episode for Season ${selectedSeasonNumber}`}
                         >
@@ -1230,8 +1230,8 @@ export function TitleDetailModal({
                                   active
                                     ? 'bg-blue-600 text-white font-semibold'
                                     : count > 0
-                                      ? 'bg-zinc-900 text-zinc-100 hover:bg-zinc-800'
-                                      : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900'
+                                      ? 'bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-transparent text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900'
                                 }`}
                               >
                                 E{ep.number}
@@ -1249,7 +1249,7 @@ export function TitleDetailModal({
                               className={`px-3 py-1.5 text-xs font-mono transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                 selectedEpisodeKey === 'full'
                                   ? 'bg-blue-600 text-white font-semibold'
-                                  : 'bg-zinc-900 text-zinc-200 hover:bg-zinc-800'
+                                  : 'bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800'
                               }`}
                             >
                               Full Season ({fullSeasonLinks.length})
@@ -1264,14 +1264,14 @@ export function TitleDetailModal({
                         </div>
 
                         {/* Selected Episode Header */}
-                        <div className="px-4 py-3 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-3 bg-zinc-900/40">
+                        <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3 bg-zinc-50/70 dark:bg-zinc-900/40">
                           <div className="min-w-0">
-                            <p className="text-sm font-medium text-zinc-100">
+                            <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
                               {selectedEpisodeKey === 'full' ? (
                                 `Season ${selectedSeasonNumber} · Full Season Links`
                               ) : activeEpisodeInfo ? (
                                 <>
-                                  <span className="font-mono text-zinc-400 mr-2">
+                                  <span className="font-mono text-zinc-500 dark:text-zinc-400 mr-2">
                                     S{selectedSeasonNumber} · E{activeEpisodeInfo.number}
                                   </span>
                                   <span>{activeEpisodeInfo.name}</span>
@@ -1298,7 +1298,7 @@ export function TitleDetailModal({
                                 activeEpisodeInfo?.name ?? ''
                               )
                             }
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-400 hover:text-blue-300 cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 cursor-pointer whitespace-nowrap"
                           >
                             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                             {typeof selectedEpisodeKey === 'number'
@@ -1310,7 +1310,7 @@ export function TitleDetailModal({
                         {/* Links for Selected Episode */}
                         {activeEpisodeLinks.length === 0 ? (
                           <div className="p-8 text-center">
-                            <p className="text-sm text-zinc-400 mb-3">
+                            <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-3">
                               {activeEpisodeInfo
                                 ? `No links submitted for S${selectedSeasonNumber} · E${activeEpisodeInfo.number} yet.`
                                 : `No links submitted for Season ${selectedSeasonNumber} yet.`}
@@ -1326,7 +1326,7 @@ export function TitleDetailModal({
                                   activeEpisodeInfo?.name ?? ''
                                 )
                               }
-                              className="text-sm font-medium text-blue-400 hover:text-blue-300 underline underline-offset-4 cursor-pointer"
+                              className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 underline underline-offset-4 cursor-pointer"
                             >
                               Submit a link
                               {typeof selectedEpisodeKey === 'number'
@@ -1335,7 +1335,7 @@ export function TitleDetailModal({
                             </button>
                           </div>
                         ) : (
-                          <div className="divide-y divide-zinc-800 px-4">
+                          <div className="divide-y divide-zinc-200 dark:divide-zinc-800 px-4">
                             {groupLinksByHost(
                               activeEpisodeLinks,
                               linkSettings.allowedDomains,
@@ -1354,7 +1354,7 @@ export function TitleDetailModal({
                                     key={lnk.id}
                                     className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                                   >
-                                    <div className="min-w-0 flex-1 flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-400">
+                                    <div className="min-w-0 flex-1 flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
                                       <DomainFavicon domain={lnk.domain} size="sm" />
                                       {href ? (
                                         <a
@@ -1367,7 +1367,7 @@ export function TitleDetailModal({
                                               onLinkClick?.(lnk.id);
                                             }
                                           }}
-                                          className="inline-flex items-center gap-1 text-sm font-medium text-zinc-100 hover:text-blue-400 transition-colors min-w-0 shrink"
+                                          className="inline-flex items-center gap-1 text-sm font-medium text-zinc-950 dark:text-zinc-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors min-w-0 shrink"
                                         >
                                           <span className="truncate">{lnk.label}</span>
                                           <ExternalLink
@@ -1376,23 +1376,23 @@ export function TitleDetailModal({
                                           />
                                         </a>
                                       ) : (
-                                        <span className="text-sm font-medium text-zinc-100 truncate shrink">
+                                        <span className="text-sm font-medium text-zinc-950 dark:text-zinc-100 truncate shrink">
                                           {lnk.label}
                                         </span>
                                       )}
 
                                           {lnk.notes && (
                                             <>
-                                              <span className="text-zinc-600 shrink-0" aria-hidden="true">
+                                              <span className="text-zinc-400 dark:text-zinc-600 shrink-0" aria-hidden="true">
                                                 ·
                                               </span>
-                                              <span className="font-mono text-zinc-300 shrink-0">
+                                              <span className="font-mono text-zinc-700 dark:text-zinc-300 shrink-0">
                                                 {lnk.notes}
                                               </span>
                                             </>
                                           )}
 
-                                          <span className="text-zinc-600 shrink-0" aria-hidden="true">
+                                          <span className="text-zinc-400 dark:text-zinc-600 shrink-0" aria-hidden="true">
                                             ·
                                           </span>
                                           {onSelectUserProfile ? (
@@ -1402,7 +1402,7 @@ export function TitleDetailModal({
                                                 onSelectUserProfile(lnk.authorName)
                                               }
                                               title={`View @${lnk.authorName}'s profile`}
-                                              className="truncate min-w-0 hover:text-blue-400 hover:underline underline-offset-2 transition-colors cursor-pointer text-left"
+                                              className="truncate min-w-0 hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 transition-colors cursor-pointer text-left"
                                             >
                                               Submitted by @{lnk.authorName}
                                             </button>
@@ -1412,11 +1412,11 @@ export function TitleDetailModal({
                                             </span>
                                           )}
 
-                                          <span className="text-zinc-600 shrink-0" aria-hidden="true">
+                                          <span className="text-zinc-400 dark:text-zinc-600 shrink-0" aria-hidden="true">
                                             ·
                                           </span>
                                           {lnk.verificationStatus === 'verified' ? (
-                                            <span className="inline-flex items-center gap-1 text-emerald-400 font-medium shrink-0 whitespace-nowrap">
+                                            <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium shrink-0 whitespace-nowrap">
                                               <CheckCircle2
                                                 className="w-3.5 h-3.5"
                                                 aria-hidden="true"
@@ -1427,7 +1427,7 @@ export function TitleDetailModal({
                                                 : ''}
                                             </span>
                                           ) : lnk.verificationStatus === 'rejected' ? (
-                                            <span className="inline-flex items-center gap-1 text-red-400 font-medium shrink-0 whitespace-nowrap">
+                                            <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-400 font-medium shrink-0 whitespace-nowrap">
                                               <XCircle
                                                 className="w-3.5 h-3.5"
                                                 aria-hidden="true"
@@ -1435,7 +1435,7 @@ export function TitleDetailModal({
                                               Rejected
                                             </span>
                                           ) : (
-                                            <span className="inline-flex items-center gap-1 text-amber-400 shrink-0 whitespace-nowrap">
+                                            <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400 shrink-0 whitespace-nowrap">
                                               <Clock
                                                 className="w-3.5 h-3.5"
                                                 aria-hidden="true"
@@ -1472,7 +1472,7 @@ export function TitleDetailModal({
                                                     onModerateLink(lnk.id, 'rejected')
                                                   )
                                                 }
-                                                className="px-2.5 py-2 text-xs font-medium border border-zinc-700 text-zinc-300 hover:border-red-500 hover:text-red-300 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                                                className="px-2.5 py-2 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-red-500 hover:text-red-600 dark:hover:text-red-300 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                                               >
                                                 Reject
                                               </button>
@@ -1485,7 +1485,7 @@ export function TitleDetailModal({
                                             aria-label={`${Number(
                                               lnk.clickCount || 0
                                             ).toLocaleString()} clicks`}
-                                            className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-mono tabular-nums border border-zinc-800 bg-zinc-950 text-zinc-400"
+                                            className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-mono tabular-nums border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400"
                                           >
                                             <MousePointerClick
                                               className="w-3.5 h-3.5"
@@ -1508,7 +1508,7 @@ export function TitleDetailModal({
                                             className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-mono tabular-nums border transition-colors cursor-pointer ${
                                               voted
                                                 ? 'bg-blue-600 text-white border-blue-600'
-                                                : 'bg-zinc-950 text-zinc-300 border-zinc-700 hover:border-zinc-400'
+                                                : 'bg-zinc-50 dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700 hover:border-zinc-500 dark:hover:border-zinc-400'
                                             }`}
                                           >
                                             <ChevronUp
@@ -1523,7 +1523,7 @@ export function TitleDetailModal({
                                             onClick={() => onReportLink(lnk)}
                                             aria-label={`Report ${lnk.label}`}
                                             title="Report link"
-                                            className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium border border-zinc-700 text-zinc-400 hover:text-amber-300 hover:border-amber-600/80 transition-colors cursor-pointer whitespace-nowrap"
+                                            className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:text-amber-700 dark:hover:text-amber-300 hover:border-amber-500 dark:hover:border-amber-600/80 transition-colors cursor-pointer whitespace-nowrap"
                                           >
                                             <Flag className="w-3.5 h-3.5" aria-hidden="true" />
                                             Report
@@ -1537,7 +1537,7 @@ export function TitleDetailModal({
                                                 runBusy(lnk.id, () => onDeleteLink(lnk))
                                               }
                                               aria-label="Delete link (Admin)"
-                                              className="w-9 h-9 flex items-center justify-center border border-zinc-700 text-zinc-400 hover:text-red-300 hover:border-red-700 hover:bg-red-950/60 transition-colors cursor-pointer"
+                                              className="w-9 h-9 flex items-center justify-center border border-zinc-300 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400 hover:text-red-700 dark:hover:text-red-300 hover:border-red-500 dark:hover:border-red-700 hover:bg-red-50 dark:hover:bg-red-950/60 transition-colors cursor-pointer"
                                             >
                                               <Trash2 className="w-4 h-4" />
                                             </button>
@@ -1554,20 +1554,20 @@ export function TitleDetailModal({
                 )}
               </div>
             ) : sortedLinks.length === 0 ? (
-              <div className="border border-zinc-800 bg-zinc-950 p-8 text-center">
-                <p className="text-sm text-zinc-400 mb-3">
+              <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-8 text-center">
+                <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-3">
                   No community links have been submitted for this title yet.
                 </p>
                 <button
                   type="button"
                   onClick={() => setShowAddForm(true)}
-                  className="text-sm font-medium text-blue-400 hover:text-blue-300 underline underline-offset-4 cursor-pointer"
+                  className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 underline underline-offset-4 cursor-pointer"
                 >
                   Be the first to submit a link
                 </button>
               </div>
             ) : (
-              <div className="border border-zinc-800 bg-zinc-950/50 divide-y divide-zinc-800 px-4">
+              <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/50 divide-y divide-zinc-200 dark:divide-zinc-800 px-4">
                 {groupLinksByHost(
                   sortedLinks,
                   linkSettings.allowedDomains,
@@ -1586,7 +1586,7 @@ export function TitleDetailModal({
                         key={lnk.id}
                         className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
-                        <div className="min-w-0 flex-1 flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-400">
+                        <div className="min-w-0 flex-1 flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
                           <DomainFavicon domain={lnk.domain} size="sm" />
                           {href ? (
                             <a
@@ -1599,7 +1599,7 @@ export function TitleDetailModal({
                                   onLinkClick?.(lnk.id);
                                 }
                               }}
-                              className="inline-flex items-center gap-1 text-sm font-medium text-zinc-100 hover:text-blue-400 transition-colors min-w-0 shrink"
+                              className="inline-flex items-center gap-1 text-sm font-medium text-zinc-950 dark:text-zinc-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors min-w-0 shrink"
                             >
                               <span className="truncate">{lnk.label}</span>
                               <ExternalLink
@@ -1608,23 +1608,23 @@ export function TitleDetailModal({
                               />
                             </a>
                           ) : (
-                            <span className="text-sm font-medium text-zinc-100 truncate shrink">
+                            <span className="text-sm font-medium text-zinc-950 dark:text-zinc-100 truncate shrink">
                               {lnk.label}
                             </span>
                           )}
 
                               {lnk.notes && (
                                 <>
-                                  <span className="text-zinc-600 shrink-0" aria-hidden="true">
+                                  <span className="text-zinc-400 dark:text-zinc-600 shrink-0" aria-hidden="true">
                                     ·
                                   </span>
-                                  <span className="font-mono text-zinc-300 shrink-0">
+                                  <span className="font-mono text-zinc-700 dark:text-zinc-300 shrink-0">
                                     {lnk.notes}
                                   </span>
                                 </>
                               )}
 
-                              <span className="text-zinc-600 shrink-0" aria-hidden="true">
+                              <span className="text-zinc-400 dark:text-zinc-600 shrink-0" aria-hidden="true">
                                 ·
                               </span>
                               {onSelectUserProfile ? (
@@ -1634,7 +1634,7 @@ export function TitleDetailModal({
                                     onSelectUserProfile(lnk.authorName)
                                   }
                                   title={`View @${lnk.authorName}'s profile`}
-                                  className="truncate min-w-0 hover:text-blue-400 hover:underline underline-offset-2 transition-colors cursor-pointer text-left"
+                                  className="truncate min-w-0 hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 transition-colors cursor-pointer text-left"
                                 >
                                   Submitted by @{lnk.authorName}
                                 </button>
@@ -1644,21 +1644,21 @@ export function TitleDetailModal({
                                 </span>
                               )}
 
-                              <span className="text-zinc-600 shrink-0" aria-hidden="true">
+                              <span className="text-zinc-400 dark:text-zinc-600 shrink-0" aria-hidden="true">
                                 ·
                               </span>
                               {lnk.verificationStatus === 'verified' ? (
-                                <span className="inline-flex items-center gap-1 text-emerald-400 font-medium shrink-0 whitespace-nowrap">
+                                <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium shrink-0 whitespace-nowrap">
                                   <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                                   Verified{lnk.verifiedByName ? ` by @${lnk.verifiedByName}` : ''}
                                 </span>
                               ) : lnk.verificationStatus === 'rejected' ? (
-                                <span className="inline-flex items-center gap-1 text-red-400 font-medium shrink-0 whitespace-nowrap">
+                                <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-400 font-medium shrink-0 whitespace-nowrap">
                                   <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
                                   Rejected
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 text-amber-400 shrink-0 whitespace-nowrap">
+                                <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400 shrink-0 whitespace-nowrap">
                                   <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                                   Pending
                                 </span>
@@ -1686,7 +1686,7 @@ export function TitleDetailModal({
                                   onClick={() =>
                                     runBusy(lnk.id, () => onModerateLink(lnk.id, 'rejected'))
                                   }
-                                  className="px-2.5 py-2 text-xs font-medium border border-zinc-700 text-zinc-300 hover:border-red-500 hover:text-red-300 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                                  className="px-2.5 py-2 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-red-500 hover:text-red-600 dark:hover:text-red-300 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                                 >
                                   Reject
                                 </button>
@@ -1699,7 +1699,7 @@ export function TitleDetailModal({
                                 aria-label={`${Number(
                                   lnk.clickCount || 0
                                 ).toLocaleString()} clicks`}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-mono tabular-nums border border-zinc-800 bg-zinc-950 text-zinc-400"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-mono tabular-nums border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400"
                               >
                                 <MousePointerClick
                                   className="w-3.5 h-3.5"
@@ -1720,7 +1720,7 @@ export function TitleDetailModal({
                                 className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-mono tabular-nums border transition-colors cursor-pointer ${
                                   voted
                                     ? 'bg-blue-600 text-white border-blue-600'
-                                    : 'bg-zinc-950 text-zinc-300 border-zinc-700 hover:border-zinc-400'
+                                    : 'bg-white dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700 hover:border-zinc-500 dark:hover:border-zinc-400'
                                 }`}
                               >
                                 <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1732,7 +1732,7 @@ export function TitleDetailModal({
                                 onClick={() => onReportLink(lnk)}
                                 aria-label={`Report ${lnk.label}`}
                                 title="Report link"
-                                className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium border border-zinc-700 text-zinc-400 hover:text-amber-300 hover:border-amber-600/80 transition-colors cursor-pointer whitespace-nowrap"
+                                className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:text-amber-700 dark:hover:text-amber-300 hover:border-amber-500 dark:hover:border-amber-600/80 transition-colors cursor-pointer whitespace-nowrap"
                               >
                                 <Flag className="w-3.5 h-3.5" aria-hidden="true" />
                                 Report
@@ -1744,7 +1744,7 @@ export function TitleDetailModal({
                                   disabled={isBusy}
                                   onClick={() => runBusy(lnk.id, () => onDeleteLink(lnk))}
                                   aria-label="Delete link (Admin)"
-                                  className="w-9 h-9 flex items-center justify-center border border-zinc-700 text-zinc-400 hover:text-red-300 hover:border-red-700 hover:bg-red-950/60 transition-colors cursor-pointer"
+                                  className="w-9 h-9 flex items-center justify-center border border-zinc-300 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400 hover:text-red-700 dark:hover:text-red-300 hover:border-red-500 dark:hover:border-red-700 hover:bg-red-50 dark:hover:bg-red-950/60 transition-colors cursor-pointer"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>

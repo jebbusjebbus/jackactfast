@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Flag,
   LogOut,
+  MessagesSquare,
   Plus,
   RefreshCw,
   Search,
@@ -78,6 +79,7 @@ import { MediaCard } from './components/MediaCard';
 import { TvCountdownSection } from './components/TvCountdownSection';
 import { LiveTvSection } from './components/LiveTvSection';
 import { ForumSection } from './components/ForumSection';
+import { TeamChatSection } from './components/TeamChatSection';
 import { TitleDetailModal } from './components/TitleDetailModal';
 import { SubmitModal } from './components/SubmitModal';
 import { ModerationConsoleModal } from './components/ModerationConsoleModal';
@@ -93,10 +95,41 @@ const EMPTY_HERO_AD: HeroAdRecord = {
   ctaLabel: '',
 };
 
-type TypeFilter = 'movie' | 'tv' | 'countdown' | 'livetv' | 'forum' | 'community';
+type TypeFilter =
+  | 'movie'
+  | 'tv'
+  | 'countdown'
+  | 'livetv'
+  | 'forum'
+  | 'teamchat'
+  | 'community';
 type SortMode = 'featured' | 'year' | 'rating' | 'links';
 
 export default function App() {
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('cinearchive_theme') === 'light'
+        ? 'light'
+        : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem('cinearchive_theme', theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme]);
+
   // Self-hosted in-memory session auth & RBAC tier state
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -179,8 +212,9 @@ export default function App() {
   const [liveTvChannels, setLiveTvChannels] = useState<LiveTvChannelRecord[]>([]);
   const [liveTvVisibleCount, setLiveTvVisibleCount] = useState(9);
 
-  // Community Forum state
+  // Community Forum & Private Team Chat state
   const [forumThreads, setForumThreads] = useState<ForumThreadRecord[]>([]);
+  const [teamMessageCount, setTeamMessageCount] = useState(0);
 
   // Modals & notifications
   const [selectedTitle, setSelectedTitle] = useState<CatalogItem | null>(null);
@@ -260,6 +294,9 @@ export default function App() {
         if (Array.isArray(snap.forumThreads)) {
           setForumThreads(snap.forumThreads);
         }
+        setTeamMessageCount(
+          typeof snap.teamMessageCount === 'number' ? snap.teamMessageCount : 0
+        );
       } catch (err) {
         console.error('Community sync error:', err);
       }
@@ -272,6 +309,12 @@ export default function App() {
   const isModerator = currentRole === 'moderator' || isAdmin;
   const isTrustedSubmitter =
     currentRole === 'approved_submitter' || isModerator;
+
+  useEffect(() => {
+    if (typeFilter === 'teamchat' && !isTrustedSubmitter) {
+      setTypeFilter('movie');
+    }
+  }, [typeFilter, isTrustedSubmitter]);
 
   const refreshMembers = useCallback(
     async (tokenOverride?: string | null) => {
@@ -559,10 +602,16 @@ export default function App() {
     }
   }, [typeFilter, loadCountdown]);
 
-  // Live API search when query has >= 2 chars (skipped on TV Countdown & Live TV tabs)
+  // Live API search when query has >= 2 chars (skipped on TV Countdown, Live TV, Forum & Team Chat tabs)
   useEffect(() => {
     const q = searchQuery.trim();
-    if (typeFilter === 'countdown' || typeFilter === 'livetv' || q.length < 2) {
+    if (
+      typeFilter === 'countdown' ||
+      typeFilter === 'livetv' ||
+      typeFilter === 'forum' ||
+      typeFilter === 'teamchat' ||
+      q.length < 2
+    ) {
       setSearchItems(null);
       setSearchLoading(false);
       return;
@@ -1302,7 +1351,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen relative text-zinc-100 flex flex-col">
+    <div className="min-h-screen relative text-zinc-900 dark:text-zinc-100 flex flex-col">
       <div
         aria-hidden="true"
         className="fixed inset-0 z-0 pointer-events-none site-tiled-backdrop"
@@ -1312,7 +1361,8 @@ export default function App() {
         siteLogoUrl={siteBranding.siteLogoUrl}
         onlineUsersCount={onlineUsersCount}
         currentUser={user}
-        activeSection={typeFilter === 'community' ? 'movie' : typeFilter}
+        theme={theme}
+        activeSection={typeFilter}
         onSelectNav={handleNavSelect}
         onOpenSubmit={() => {
           setSubmitPreselected(null);
@@ -1321,25 +1371,28 @@ export default function App() {
           setSubmitModalOpen(true);
         }}
         onOpenProfile={(handle) => setProfileModalHandle(handle)}
+        onToggleTheme={() =>
+          setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+        }
       />
 
       <main className="flex-1 relative z-10">
         {/* Hero Split-Screen Editorial Section */}
-        <section className="border-b border-zinc-800/90 bg-transparent">
+        <section className="border-b border-zinc-200 dark:border-zinc-800/90 bg-transparent">
           <div className="max-w-[1440px] mx-auto px-6 lg:px-10 py-6 lg:py-8">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
               <div className="lg:col-span-7 flex flex-col justify-center">
                 {siteBranding.heroEyebrow && (
-                  <p className="text-[11px] font-mono uppercase tracking-widest text-zinc-400 mb-2.5">
+                  <p className="text-[11px] font-mono uppercase tracking-widest text-zinc-600 dark:text-zinc-400 mb-2.5">
                     {siteBranding.heroEyebrow}
                   </p>
                 )}
-                <h1 className="font-serif font-semibold text-2xl sm:text-3xl lg:text-4xl text-zinc-50 tracking-tight leading-[1.14] text-balance max-w-xl">
+                <h1 className="font-serif font-semibold text-2xl sm:text-3xl lg:text-4xl text-zinc-950 dark:text-zinc-50 tracking-tight leading-[1.14] text-balance max-w-xl">
                   {siteBranding.heroHeadline ||
                     DEFAULT_SITE_BRANDING.heroHeadline}
                 </h1>
                 {siteBranding.heroDescription && (
-                  <p className="mt-3 text-sm text-zinc-400 leading-relaxed max-w-lg">
+                  <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-lg">
                     {siteBranding.heroDescription}
                   </p>
                 )}
@@ -1359,10 +1412,10 @@ export default function App() {
             </div>
 
             {/* 4-Column Operational Utility Strip */}
-            <div className="mt-6 pt-5 border-t border-zinc-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="mt-6 pt-5 border-t border-zinc-200 dark:border-zinc-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               <div>
-                <p className="text-xs text-zinc-400 mb-1">Imported API Titles</p>
-                <p className="font-mono text-xl font-medium tabular-nums text-zinc-50">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 mb-1">Imported API Titles</p>
+                <p className="font-mono text-xl font-medium tabular-nums text-zinc-950 dark:text-zinc-50">
                   {catalogLoading
                     ? '—'
                     : (
@@ -1380,15 +1433,15 @@ export default function App() {
               </div>
 
               <div>
-                <p className="text-xs text-zinc-400 mb-1">Submission Policy</p>
-                <p className="font-mono text-sm font-medium tabular-nums text-zinc-100 pt-1.5">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 mb-1">Submission Policy</p>
+                <p className="font-mono text-sm font-medium tabular-nums text-zinc-900 dark:text-zinc-100 pt-1.5">
                   Max {linkSettings.maxLinksPerTitle}/domain · {linkSettings.allowedDomains.length} domains
                 </p>
               </div>
 
               <div>
-                <p className="text-xs text-zinc-400 mb-1">Live Catalog APIs</p>
-                <p className="text-sm font-medium text-zinc-200 pt-1.5">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 mb-1">Live Catalog APIs</p>
+                <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200 pt-1.5">
                   {apiSources.length > 0
                     ? apiSources.join(' · ')
                     : 'TMDB Movies · TVMaze'}
@@ -1396,7 +1449,7 @@ export default function App() {
               </div>
 
               <div className="flex flex-col justify-between">
-                <p className="text-xs text-zinc-400 mb-1">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 mb-1">
                   Member Tier{user ? ` · ${MEMBER_ROLE_LABELS[currentRole]}` : ''}
                 </p>
                 {user ? (
@@ -1405,9 +1458,9 @@ export default function App() {
                       type="button"
                       onClick={() => setProfileModalHandle(user.handle)}
                       title={`View @${user.handle}'s profile`}
-                      className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-100 hover:text-blue-400 transition-colors truncate max-w-[160px] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-900 dark:text-zinc-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors truncate max-w-[160px] cursor-pointer"
                     >
-                      <User className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+                      <User className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" aria-hidden="true" />
                       <span className="truncate">@{user.handle}</span>
                     </button>
                     <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -1417,7 +1470,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={handleClaimAdmin}
-                            className="text-xs font-medium text-amber-400 hover:text-amber-300 underline underline-offset-2 cursor-pointer whitespace-nowrap"
+                            className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:text-amber-500 dark:hover:text-amber-300 underline underline-offset-2 cursor-pointer whitespace-nowrap"
                           >
                             Claim Admin
                           </button>
@@ -1425,10 +1478,27 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setProfileModalHandle(user.handle)}
-                        className="text-xs font-medium text-zinc-300 hover:text-blue-300 cursor-pointer whitespace-nowrap"
+                        className="text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-300 cursor-pointer whitespace-nowrap"
                       >
                         Profile
                       </button>
+                      {isTrustedSubmitter && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTypeFilter('teamchat');
+                            setGenreFilter('all');
+                            catalogSectionRef.current?.scrollIntoView({
+                              behavior: 'smooth',
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 dark:hover:text-emerald-300 cursor-pointer whitespace-nowrap"
+                        >
+                          <MessagesSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                          Team Chat
+                          {teamMessageCount > 0 ? ` (${teamMessageCount})` : ''}
+                        </button>
+                      )}
                       {isModerator && (
                         <button
                           type="button"
@@ -1436,7 +1506,7 @@ export default function App() {
                             setModerationTab('queue');
                             setModerationOpen(true);
                           }}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-blue-400 hover:text-blue-300 cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 cursor-pointer whitespace-nowrap"
                         >
                           <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                           {isAdmin ? 'Admin Console' : `Verify (${pendingLinkCount})`}
@@ -1449,7 +1519,7 @@ export default function App() {
                             setModerationTab('reports');
                             setModerationOpen(true);
                           }}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-amber-400 hover:text-amber-300 cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400 hover:text-amber-500 dark:hover:text-amber-300 cursor-pointer whitespace-nowrap"
                         >
                           <Flag className="w-3.5 h-3.5" aria-hidden="true" />
                           Reports ({reportedLinkCount})
@@ -1458,7 +1528,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleSignOut}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 hover:text-zinc-100 cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 cursor-pointer whitespace-nowrap"
                       >
                         <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                         Log out
@@ -1470,14 +1540,14 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => openAuthModal('login')}
-                      className="text-sm font-medium text-blue-400 hover:text-blue-300 underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                      className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 underline underline-offset-4 cursor-pointer whitespace-nowrap"
                     >
                       Log In
                     </button>
                     <button
                       type="button"
                       onClick={() => openAuthModal('signup')}
-                      className="text-sm font-medium text-zinc-300 hover:text-zinc-50 underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                      className="text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-50 underline underline-offset-4 cursor-pointer whitespace-nowrap"
                     >
                       {!authStatus.hasAdmin ? 'Create Account / Setup Admin' : 'Create Account'}
                     </button>
@@ -1492,31 +1562,35 @@ export default function App() {
         <section
           id="catalog"
           ref={catalogSectionRef}
-          className="bg-zinc-900/20 border-b border-zinc-800/90 py-12 lg:py-16"
+          className="bg-white/45 dark:bg-zinc-900/20 border-b border-zinc-200 dark:border-zinc-800/90 py-12 lg:py-16"
         >
           <div className="max-w-[1440px] mx-auto px-6 lg:px-10">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
               <div>
-                <h2 className="font-serif text-2xl lg:text-3xl font-semibold text-zinc-50 tracking-tight">
+                <h2 className="font-serif text-2xl lg:text-3xl font-semibold text-zinc-950 dark:text-zinc-50 tracking-tight">
                   {typeFilter === 'countdown'
                     ? 'TV Episode Countdown'
                     : typeFilter === 'livetv'
                       ? 'Live TV Streams'
                       : typeFilter === 'forum'
                         ? 'Community Forum'
-                        : 'Movies & Television Catalog'}
+                        : typeFilter === 'teamchat'
+                          ? 'Team Chat'
+                          : 'Movies & Television Catalog'}
                 </h2>
                 {typeFilter !== 'livetv' && (
-                  <p className="text-sm text-zinc-400 mt-1">
+                  <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
                     {typeFilter === 'countdown'
                       ? 'Upcoming broadcast and streaming episodes from TVMaze with live countdowns — click any show for details or submit a link.'
                       : typeFilter === 'forum'
                         ? 'Discuss General, TV, Movies, and Live TV topics. Guests can read all threads; logged-in members can post and reply.'
-                        : isUsingServerMovieCatalog
-                          ? `Showing ${visibleItems.length.toLocaleString()} of ${movieCatalogTotal.toLocaleString()} movies — click any title to view details or submit a link.`
-                          : isUsingServerTvCatalog
-                            ? `Showing ${visibleItems.length.toLocaleString()} of ${tvCatalogTotal.toLocaleString()} TV shows — click any title to view details or submit a link.`
-                            : 'Click any title to view full details or submit community links.'}
+                        : typeFilter === 'teamchat'
+                          ? 'Private messaging space for Admins, Moderators, and Approved Submitters.'
+                          : isUsingServerMovieCatalog
+                            ? `Showing ${visibleItems.length.toLocaleString()} of ${movieCatalogTotal.toLocaleString()} movies — click any title to view details or submit a link.`
+                            : isUsingServerTvCatalog
+                              ? `Showing ${visibleItems.length.toLocaleString()} of ${tvCatalogTotal.toLocaleString()} TV shows — click any title to view details or submit a link.`
+                              : 'Click any title to view full details or submit community links.'}
                   </p>
                 )}
               </div>
@@ -1529,7 +1603,7 @@ export default function App() {
                       setModerationTab('livetv');
                       setModerationOpen(true);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-zinc-400 transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-400 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                     Manage Live TV
@@ -1560,7 +1634,7 @@ export default function App() {
                       ? countdownLoading
                       : catalogLoading
                   }
-                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-zinc-400 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-400 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${
@@ -1582,9 +1656,9 @@ export default function App() {
             </div>
 
             {/* Filter & Search Toolbar */}
-            <div className="bg-zinc-900 border border-zinc-800 p-4 mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div
-                className="flex items-center gap-1 p-1 bg-zinc-950 border border-zinc-800 overflow-x-auto shrink-0"
+                className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 overflow-x-auto shrink-0"
                 role="tablist"
                 aria-label="Filter catalog by media type"
               >
@@ -1619,6 +1693,17 @@ export default function App() {
                           ? `Forum (${forumThreads.length})`
                           : 'Forum',
                     },
+                    ...(isTrustedSubmitter
+                      ? [
+                          {
+                            id: 'teamchat' as const,
+                            label:
+                              teamMessageCount > 0
+                                ? `Team Chat (${teamMessageCount})`
+                                : 'Team Chat',
+                          },
+                        ]
+                      : []),
                     { id: 'community', label: 'With Links' },
                   ] as const
                 ).map((tab) => (
@@ -1636,8 +1721,8 @@ export default function App() {
                     }}
                     className={`px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       typeFilter === tab.id
-                        ? 'bg-zinc-800 text-zinc-50'
-                        : 'text-zinc-400 hover:text-zinc-100'
+                        ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
                     }`}
                   >
                     {tab.label}
@@ -1648,7 +1733,7 @@ export default function App() {
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1 lg:max-w-2xl justify-end">
                 <div className="relative flex-1 min-w-[220px]">
                   <Search
-                    className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2"
+                    className="w-4 h-4 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2"
                     aria-hidden="true"
                   />
                   <input
@@ -1662,46 +1747,50 @@ export default function App() {
                           ? 'Search Live TV channels or categories...'
                           : typeFilter === 'forum'
                             ? 'Search forum topics or posts...'
-                            : 'Search live movie & TV APIs...'
+                            : typeFilter === 'teamchat'
+                              ? 'Search team messages or senders...'
+                              : 'Search live movie & TV APIs...'
                     }
                     aria-label="Search movies and TV shows"
-                    className="w-full pl-9 pr-8 py-2 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                    className="w-full pl-9 pr-8 py-2 text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
                       aria-label="Clear search"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-100 cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   )}
                 </div>
 
-                <select
-                  value={genreFilter}
-                  onChange={(e) => setGenreFilter(e.target.value)}
-                  aria-label={
-                    typeFilter === 'livetv' || typeFilter === 'forum'
-                      ? 'Filter by category'
-                      : 'Filter by genre'
-                  }
-                  className="px-3 py-2 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
-                >
-                  <option value="all">
-                    {typeFilter === 'livetv' || typeFilter === 'forum'
-                      ? 'All Categories'
-                      : 'All Genres'}
-                  </option>
-                  {availableGenres.map((g) => (
-                    <option key={g} value={g}>
-                      {g}
+                {typeFilter !== 'teamchat' && (
+                  <select
+                    value={genreFilter}
+                    onChange={(e) => setGenreFilter(e.target.value)}
+                    aria-label={
+                      typeFilter === 'livetv' || typeFilter === 'forum'
+                        ? 'Filter by category'
+                        : 'Filter by genre'
+                    }
+                    className="px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
+                  >
+                    <option value="all">
+                      {typeFilter === 'livetv' || typeFilter === 'forum'
+                        ? 'All Categories'
+                        : 'All Genres'}
                     </option>
-                  ))}
-                </select>
+                    {availableGenres.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                )}
 
-                {typeFilter === 'forum' ? null : typeFilter === 'countdown' ? (
+                {typeFilter === 'forum' || typeFilter === 'teamchat' ? null : typeFilter === 'countdown' ? (
                   <>
                     <select
                       value={countdownSource}
@@ -1712,7 +1801,7 @@ export default function App() {
                         setCountdownVisibleCount(40);
                       }}
                       aria-label="Filter countdown by source"
-                      className="px-3 py-2 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                      className="px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
                     >
                       <option value="all">All Sources</option>
                       <option value="tv">TV Networks</option>
@@ -1728,7 +1817,7 @@ export default function App() {
                         setCountdownVisibleCount(40);
                       }}
                       aria-label="Filter countdown by show popularity"
-                      className="px-3 py-2 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                      className="px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
                     >
                       <option value="all">All Shows</option>
                       <option value="popular">Popular Shows</option>
@@ -1739,7 +1828,7 @@ export default function App() {
                     value={sortMode}
                     onChange={(e) => setSortMode(e.target.value as SortMode)}
                     aria-label="Sort catalog"
-                    className="px-3 py-2 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                    className="px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
                   >
                     <option value="featured">Recently Linked &amp; Featured</option>
                     <option value="year">Newest Year</option>
@@ -1750,7 +1839,17 @@ export default function App() {
               </div>
             </div>
 
-            {typeFilter === 'forum' ? (
+            {typeFilter === 'teamchat' && isTrustedSubmitter && user && authToken ? (
+              <TeamChatSection
+                user={user}
+                role={currentRole}
+                authToken={authToken}
+                searchQuery={searchQuery}
+                onOpenUserProfile={(handle) => setProfileModalHandle(handle)}
+                onCountChange={setTeamMessageCount}
+                onToast={showToast}
+              />
+            ) : typeFilter === 'forum' ? (
               <ForumSection
                 threads={forumThreads}
                 selectedCategory={genreFilter}
@@ -1812,7 +1911,7 @@ export default function App() {
                         onClick={() =>
                           setCountdownVisibleCount((prev) => prev + 40)
                         }
-                        className="px-6 py-3 text-sm font-medium bg-zinc-900 border border-zinc-700 text-zinc-100 hover:border-zinc-400 transition-colors cursor-pointer"
+                        className="px-6 py-3 text-sm font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 hover:border-zinc-500 dark:hover:border-zinc-400 transition-colors cursor-pointer"
                       >
                         Load More Upcoming Episodes (
                         {filteredCountdownItems.length -
@@ -1825,12 +1924,12 @@ export default function App() {
             ) : (
               <>
                 {catalogError && (
-                  <div className="bg-zinc-900 border border-red-900/70 p-8 text-center mb-8">
-                    <p className="text-sm text-red-300 mb-4">{catalogError}</p>
+                  <div className="bg-white dark:bg-zinc-900 border border-red-300 dark:border-red-900/70 p-8 text-center mb-8">
+                    <p className="text-sm text-red-600 dark:text-red-300 mb-4">{catalogError}</p>
                     <button
                       type="button"
                       onClick={() => loadCatalog(true)}
-                      className="px-4 py-2 text-sm font-medium bg-zinc-100 text-zinc-950 hover:bg-white cursor-pointer"
+                      className="px-4 py-2 text-sm font-medium bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-white cursor-pointer"
                     >
                       Retry API Import
                     </button>
@@ -1851,13 +1950,13 @@ export default function App() {
                     {Array.from({ length: 12 }).map((_, idx) => (
                       <div
                         key={idx}
-                        className="bg-zinc-900 border border-zinc-800 overflow-hidden"
+                        className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden"
                       >
-                        <div className="aspect-[2/3] bg-zinc-800" />
+                        <div className="aspect-[2/3] bg-zinc-200 dark:bg-zinc-800" />
                         <div className="p-3 space-y-2">
-                          <div className="h-3 w-16 bg-zinc-800" />
-                          <div className="h-4 w-3/4 bg-zinc-700" />
-                          <div className="h-3 w-1/2 bg-zinc-800" />
+                          <div className="h-3 w-16 bg-zinc-200 dark:bg-zinc-800" />
+                          <div className="h-4 w-3/4 bg-zinc-300 dark:bg-zinc-700" />
+                          <div className="h-3 w-1/2 bg-zinc-200 dark:bg-zinc-800" />
                         </div>
                       </div>
                     ))}
@@ -1877,8 +1976,8 @@ export default function App() {
                     tvCatalogLoading
                   ) &&
                   visibleItems.length === 0 && (
-                  <div className="bg-zinc-900 border border-zinc-800 p-12 text-center">
-                    <h3 className="font-serif text-xl font-semibold text-zinc-50 mb-2">
+                  <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-12 text-center">
+                    <h3 className="font-serif text-xl font-semibold text-zinc-950 dark:text-zinc-50 mb-2">
                       {typeFilter === 'movie' &&
                       totalMovieCount === 0 &&
                       searchItems === null &&
@@ -1886,7 +1985,7 @@ export default function App() {
                         ? 'No TMDB movies synced yet'
                         : 'No matching titles found'}
                     </h3>
-                    <p className="text-sm text-zinc-400 max-w-md mx-auto mb-6">
+                    <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-md mx-auto mb-6">
                       {typeFilter === 'movie' &&
                       totalMovieCount === 0 &&
                       searchItems === null &&
@@ -1906,7 +2005,7 @@ export default function App() {
                               setModerationTab('tmdb');
                               setModerationOpen(true);
                             }}
-                            className="px-4 py-2 text-sm font-medium bg-zinc-100 text-zinc-950 hover:bg-white cursor-pointer"
+                            className="px-4 py-2 text-sm font-medium bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-white cursor-pointer"
                           >
                             Open TMDB Movie Sync
                           </button>
@@ -1918,7 +2017,7 @@ export default function App() {
                             setSearchQuery('');
                             setGenreFilter('all');
                           }}
-                          className="px-4 py-2 text-sm font-medium border border-zinc-700 text-zinc-200 hover:border-zinc-400 cursor-pointer"
+                          className="px-4 py-2 text-sm font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-400 cursor-pointer"
                         >
                           Reset Filters
                         </button>
@@ -1960,7 +2059,7 @@ export default function App() {
                             onClick={() =>
                               loadMovieCatalogPage(movieCatalogItems.length, true)
                             }
-                            className="px-6 py-3 text-sm font-medium bg-zinc-900 border border-zinc-700 text-zinc-100 hover:border-zinc-400 transition-colors cursor-pointer disabled:opacity-50"
+                            className="px-6 py-3 text-sm font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 hover:border-zinc-500 dark:hover:border-zinc-400 transition-colors cursor-pointer disabled:opacity-50"
                           >
                             {movieCatalogLoadingMore
                               ? 'Loading More Movies...'
@@ -1977,7 +2076,7 @@ export default function App() {
                             onClick={() =>
                               loadTvCatalogPage(tvCatalogItems.length, true)
                             }
-                            className="px-6 py-3 text-sm font-medium bg-zinc-900 border border-zinc-700 text-zinc-100 hover:border-zinc-400 transition-colors cursor-pointer disabled:opacity-50"
+                            className="px-6 py-3 text-sm font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 hover:border-zinc-500 dark:hover:border-zinc-400 transition-colors cursor-pointer disabled:opacity-50"
                           >
                             {tvCatalogLoadingMore
                               ? 'Loading More TV Shows...'
@@ -1991,7 +2090,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setVisibleCount((prev) => prev + 24)}
-                            className="px-6 py-3 text-sm font-medium bg-zinc-900 border border-zinc-700 text-zinc-100 hover:border-zinc-400 transition-colors cursor-pointer"
+                            className="px-6 py-3 text-sm font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 hover:border-zinc-500 dark:hover:border-zinc-400 transition-colors cursor-pointer"
                           >
                             Load More Titles ({filteredItems.length - visibleItems.length} remaining)
                           </button>
@@ -2007,10 +2106,10 @@ export default function App() {
       </main>
 
       {/* Clean Minimal Footer */}
-      <footer className="relative z-10 border-t border-zinc-800/90 bg-zinc-950/75 py-8">
-        <div className="max-w-[1440px] mx-auto px-6 lg:px-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-400">
+      <footer className="relative z-10 border-t border-zinc-200 dark:border-zinc-800/90 bg-white/85 dark:bg-zinc-950/75 py-8">
+        <div className="max-w-[1440px] mx-auto px-6 lg:px-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-600 dark:text-zinc-400">
           <div className="flex items-center gap-3">
-            <span className="font-serif text-sm font-semibold text-zinc-100">
+            <span className="font-serif text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               {siteBranding.siteTitle || 'CineArchive'}
             </span>
             {siteBranding.footerText && (
@@ -2028,7 +2127,7 @@ export default function App() {
                 setSubmitInitialLinkType('stream');
                 setSubmitModalOpen(true);
               }}
-              className="text-zinc-300 hover:text-zinc-50 font-medium cursor-pointer"
+              className="text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-50 font-medium cursor-pointer"
             >
               Submit a Link
             </button>
@@ -2039,7 +2138,7 @@ export default function App() {
                   setModerationTab('queue');
                   setModerationOpen(true);
                 }}
-                className="text-zinc-300 hover:text-zinc-50 font-medium cursor-pointer"
+                className="text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-50 font-medium cursor-pointer"
               >
                 {isAdmin ? 'Admin Console' : 'Verification Queue'}
               </button>
@@ -2049,14 +2148,14 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setProfileModalHandle(user.handle)}
-                  className="text-zinc-300 hover:text-zinc-50 font-medium cursor-pointer"
+                  className="text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-50 font-medium cursor-pointer"
                 >
                   My Profile
                 </button>
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="text-zinc-300 hover:text-zinc-50 cursor-pointer"
+                  className="text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-50 cursor-pointer"
                 >
                   Log Out
                 </button>
@@ -2066,14 +2165,14 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => openAuthModal('login')}
-                  className="text-zinc-300 hover:text-zinc-50 cursor-pointer"
+                  className="text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-50 cursor-pointer"
                 >
                   Log In
                 </button>
                 <button
                   type="button"
                   onClick={() => openAuthModal('signup')}
-                  className="text-zinc-300 hover:text-zinc-50 font-medium cursor-pointer"
+                  className="text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-50 font-medium cursor-pointer"
                 >
                   Create Account
                 </button>
@@ -2213,14 +2312,14 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-6 right-6 z-50 bg-zinc-900 text-zinc-100 px-4 py-3 text-sm shadow-2xl flex items-center gap-3 border border-zinc-700"
+          className="fixed bottom-6 right-6 z-50 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 px-4 py-3 text-sm shadow-2xl flex items-center gap-3 border border-zinc-300 dark:border-zinc-700"
         >
           <span>{toast}</span>
           <button
             type="button"
             onClick={() => setToast(null)}
             aria-label="Dismiss message"
-            className="text-zinc-400 hover:text-white cursor-pointer"
+            className="text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

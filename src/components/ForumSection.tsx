@@ -57,14 +57,14 @@ function formatRelativeTime(timestamp: number): string {
 function RoleTag({ role }: { role: MemberRole }) {
   if (role === 'admin') {
     return (
-      <span className="px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-blue-950/70 text-blue-300 border border-blue-800/80">
+      <span className="px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/80">
         Admin
       </span>
     );
   }
   if (role === 'moderator') {
     return (
-      <span className="px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-emerald-950/70 text-emerald-300 border border-emerald-800/80">
+      <span className="px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/80">
         Mod
       </span>
     );
@@ -358,7 +358,7 @@ export function ForumSection({
               setConfirmDeleteReplyId(null);
               setReplyError(null);
             }}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-zinc-400 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-400 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             Back to Forum Topics
@@ -372,7 +372,7 @@ export function ForumSection({
                     type="button"
                     disabled={busyAction}
                     onClick={() => handleTogglePin(activeThread)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-zinc-400 disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-400 disabled:opacity-50 cursor-pointer"
                   >
                     <Pin className="w-3.5 h-3.5" aria-hidden="true" />
                     {activeThread.isPinned ? 'Unpin' : 'Pin'}
@@ -381,7 +381,7 @@ export function ForumSection({
                     type="button"
                     disabled={busyAction}
                     onClick={() => handleToggleLock(activeThread)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-zinc-400 disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-400 disabled:opacity-50 cursor-pointer"
                   >
                     {activeThread.isLocked ? (
                       <Unlock className="w-3.5 h-3.5" aria-hidden="true" />
@@ -408,7 +408,7 @@ export function ForumSection({
                       type="button"
                       disabled={busyAction}
                       onClick={() => setConfirmDeleteThreadId(null)}
-                      className="px-3 py-1.5 text-xs font-medium border border-zinc-700 text-zinc-300 hover:border-zinc-400 cursor-pointer"
+                      className="px-3 py-1.5 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-500 dark:hover:border-zinc-400 cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -418,7 +418,7 @@ export function ForumSection({
                     type="button"
                     disabled={busyAction}
                     onClick={() => setConfirmDeleteThreadId(activeThread.id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-zinc-900 border border-zinc-700 text-zinc-300 hover:border-red-500 hover:text-red-300 disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-red-500 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     Delete Thread
@@ -429,53 +429,53 @@ export function ForumSection({
         </div>
 
         {loadingDetail && (
-          <div className="bg-zinc-900 border border-zinc-800 p-8 text-sm text-zinc-400">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-8 text-sm text-zinc-500 dark:text-zinc-400">
             Loading discussion...
           </div>
         )}
 
         {detailError && (
-          <div className="bg-zinc-900 border border-red-900/70 p-6 text-sm text-red-300">
+          <div className="bg-white dark:bg-zinc-900 border border-red-200 dark:border-red-900/70 p-6 text-sm text-red-700 dark:text-red-300">
             {detailError}
           </div>
         )}
 
         {!loadingDetail && activeThread && (
           <>
-            <article className="bg-zinc-900 border border-zinc-800 p-5 sm:p-6">
+            <article className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 sm:p-6">
               <div className="flex flex-wrap items-center gap-2 mb-3">
-                <span className="px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-zinc-950 text-zinc-300 border border-zinc-700">
+                <span className="px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-zinc-100 dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300 border border-zinc-300 dark:border-zinc-700">
                   {activeThread.category}
                 </span>
                 {activeThread.isPinned && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-amber-950/60 text-amber-300 border border-amber-800/70">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70">
                     <Pin className="w-2.5 h-2.5" aria-hidden="true" />
                     Pinned
                   </span>
                 )}
                 {activeThread.isLocked && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-zinc-950 text-zinc-400 border border-zinc-700">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-zinc-100 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border border-zinc-300 dark:border-zinc-700">
                     <Lock className="w-2.5 h-2.5" aria-hidden="true" />
                     Locked
                   </span>
                 )}
               </div>
 
-              <h3 className="font-serif text-xl sm:text-2xl font-semibold text-zinc-50 leading-snug">
+              <h3 className="font-serif text-xl sm:text-2xl font-semibold text-zinc-950 dark:text-zinc-50 leading-snug">
                 {activeThread.title}
               </h3>
 
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-400 pb-4 border-b border-zinc-800">
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400 pb-4 border-b border-zinc-200 dark:border-zinc-800">
                 {onOpenUserProfile ? (
                   <button
                     type="button"
                     onClick={() => onOpenUserProfile(activeThread.authorHandle)}
-                    className="font-medium text-zinc-200 hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
+                    className="font-medium text-zinc-800 dark:text-zinc-200 hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
                   >
                     @{activeThread.authorHandle}
                   </button>
                 ) : (
-                  <span className="font-medium text-zinc-200">
+                  <span className="font-medium text-zinc-800 dark:text-zinc-200">
                     @{activeThread.authorHandle}
                   </span>
                 )}
@@ -488,19 +488,19 @@ export function ForumSection({
                 </span>
               </div>
 
-              <div className="mt-4 text-sm text-zinc-200 leading-relaxed whitespace-pre-wrap break-words">
+              <div className="mt-4 text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap break-words">
                 {activeThread.body}
               </div>
             </article>
 
             {/* Replies */}
             <div className="space-y-3">
-              <h4 className="text-xs font-mono uppercase tracking-wider text-zinc-400">
+              <h4 className="text-xs font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                 Replies ({replies.length})
               </h4>
 
               {replies.length === 0 ? (
-                <div className="bg-zinc-900 border border-zinc-800 p-6 text-sm text-zinc-400">
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 text-sm text-zinc-600 dark:text-zinc-400">
                   No replies yet. Start the conversation below.
                 </div>
               ) : (
@@ -512,20 +512,20 @@ export function ForumSection({
                     return (
                       <div
                         key={reply.id}
-                        className="bg-zinc-900 border border-zinc-800 p-4 sm:p-5"
+                        className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5"
                       >
                         <div className="flex items-center justify-between gap-3 mb-2">
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
                             {onOpenUserProfile ? (
                               <button
                                 type="button"
                                 onClick={() => onOpenUserProfile(reply.authorHandle)}
-                                className="font-medium text-zinc-200 hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
+                                className="font-medium text-zinc-800 dark:text-zinc-200 hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
                               >
                                 @{reply.authorHandle}
                               </button>
                             ) : (
-                              <span className="font-medium text-zinc-200">
+                              <span className="font-medium text-zinc-800 dark:text-zinc-200">
                                 @{reply.authorHandle}
                               </span>
                             )}
@@ -549,7 +549,7 @@ export function ForumSection({
                                   type="button"
                                   disabled={busyAction}
                                   onClick={() => setConfirmDeleteReplyId(null)}
-                                  className="px-2 py-1 text-[11px] font-medium border border-zinc-700 text-zinc-300 hover:border-zinc-400 cursor-pointer"
+                                  className="px-2 py-1 text-[11px] font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-500 dark:hover:border-zinc-400 cursor-pointer"
                                 >
                                   Cancel
                                 </button>
@@ -559,14 +559,14 @@ export function ForumSection({
                                 type="button"
                                 onClick={() => setConfirmDeleteReplyId(reply.id)}
                                 aria-label="Delete reply"
-                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] text-zinc-400 hover:text-red-300 cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] text-zinc-500 dark:text-zinc-400 hover:text-red-700 dark:hover:text-red-300 cursor-pointer"
                               >
                                 <Trash2 className="w-3 h-3" aria-hidden="true" />
                                 Delete
                               </button>
                             ))}
                         </div>
-                        <p className="text-sm text-zinc-200 leading-relaxed whitespace-pre-wrap break-words">
+                        <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap break-words">
                           {reply.body}
                         </p>
                       </div>
@@ -578,12 +578,12 @@ export function ForumSection({
 
             {/* Reply Composer */}
             {!user ? (
-              <div className="bg-zinc-900 border border-zinc-800 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <p className="text-sm font-medium text-zinc-100">
+                  <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
                     Log in to reply to this thread
                   </p>
-                  <p className="text-xs text-zinc-400 mt-0.5">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                     Guests can read all forum discussions. Only logged-in members can post threads and replies.
                   </p>
                 </div>
@@ -598,25 +598,25 @@ export function ForumSection({
                   <button
                     type="button"
                     onClick={() => onOpenAuth('signup')}
-                    className="px-4 py-2 text-xs font-medium border border-zinc-700 text-zinc-200 hover:border-zinc-400 transition-colors cursor-pointer"
+                    className="px-4 py-2 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-400 transition-colors cursor-pointer"
                   >
                     Create Account
                   </button>
                 </div>
               </div>
             ) : activeThread.isLocked && !isModerator ? (
-              <div className="bg-zinc-900 border border-zinc-800 p-5 flex items-center gap-3 text-sm text-zinc-400">
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 flex items-center gap-3 text-sm text-zinc-600 dark:text-zinc-400">
                 <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
                 This thread is locked by a moderator. New replies are disabled.
               </div>
             ) : canReply ? (
               <form
                 onSubmit={handlePostReply}
-                className="bg-zinc-900 border border-zinc-800 p-5 space-y-3"
+                className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 space-y-3"
               >
                 <label
                   htmlFor="forum-reply-body"
-                  className="block text-xs font-medium text-zinc-300"
+                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
                 >
                   Post a Reply as @{user.handle}
                 </label>
@@ -627,10 +627,10 @@ export function ForumSection({
                   value={replyBody}
                   onChange={(e) => setReplyBody(e.target.value)}
                   placeholder="Write your reply..."
-                  className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                 />
                 {replyError && (
-                  <p className="text-xs text-red-400">{replyError}</p>
+                  <p className="text-xs text-red-700 dark:text-red-400">{replyError}</p>
                 )}
                 <div className="flex justify-end">
                   <button
@@ -656,7 +656,7 @@ export function ForumSection({
       {/* Category Bar + New Thread Action */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div
-          className="flex flex-wrap items-center gap-1 p-1 bg-zinc-900 border border-zinc-800 w-fit"
+          className="flex flex-wrap items-center gap-1 p-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 w-fit"
           role="tablist"
           aria-label="Forum categories"
         >
@@ -672,12 +672,12 @@ export function ForumSection({
                 onClick={() => onSelectCategory(cat)}
                 className={`px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-zinc-800 text-zinc-50'
-                    : 'text-zinc-400 hover:text-zinc-100'
+                    ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
                 }`}
               >
                 {label}{' '}
-                <span className="font-mono text-[11px] text-zinc-400">
+                <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
                   ({categoryCounts[cat] ?? 0})
                 </span>
               </button>
@@ -700,7 +700,7 @@ export function ForumSection({
             </button>
           ) : (
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="text-xs text-zinc-400 inline-flex items-center gap-1.5">
+              <span className="text-xs text-zinc-600 dark:text-zinc-400 inline-flex items-center gap-1.5">
                 <UserCheck className="w-3.5 h-3.5 text-zinc-500" aria-hidden="true" />
                 Guests can read · Log in to post
               </span>
@@ -720,20 +720,20 @@ export function ForumSection({
       {user && composerOpen && (
         <form
           onSubmit={handleCreateThread}
-          className="bg-zinc-900 border border-zinc-800 p-5 sm:p-6 space-y-4"
+          className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 sm:p-6 space-y-4"
         >
-          <div className="flex items-center justify-between gap-3 pb-3 border-b border-zinc-800">
-            <h3 className="font-serif text-lg font-semibold text-zinc-100">
+          <div className="flex items-center justify-between gap-3 pb-3 border-b border-zinc-200 dark:border-zinc-800">
+            <h3 className="font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-100">
               Start a New Discussion
             </h3>
-            <span className="text-xs text-zinc-400">Posting as @{user.handle}</span>
+            <span className="text-xs text-zinc-600 dark:text-zinc-400">Posting as @{user.handle}</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div className="sm:col-span-1">
               <label
                 htmlFor="forum-new-category"
-                className="block text-xs font-medium text-zinc-300 mb-1.5"
+                className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5"
               >
                 Category
               </label>
@@ -743,7 +743,7 @@ export function ForumSection({
                 onChange={(e) =>
                   setDraftCategory(e.target.value as ForumCategory)
                 }
-                className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2.5 text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
               >
                 {FORUM_CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
@@ -756,7 +756,7 @@ export function ForumSection({
             <div className="sm:col-span-3">
               <label
                 htmlFor="forum-new-title"
-                className="block text-xs font-medium text-zinc-300 mb-1.5"
+                className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5"
               >
                 Thread Title
               </label>
@@ -767,7 +767,7 @@ export function ForumSection({
                 value={draftTitle}
                 onChange={(e) => setDraftTitle(e.target.value)}
                 placeholder="Summarize your topic or question..."
-                className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2.5 text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
               />
             </div>
           </div>
@@ -775,7 +775,7 @@ export function ForumSection({
           <div>
             <label
               htmlFor="forum-new-body"
-              className="block text-xs font-medium text-zinc-300 mb-1.5"
+              className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5"
             >
               Message
             </label>
@@ -786,12 +786,12 @@ export function ForumSection({
               value={draftBody}
               onChange={(e) => setDraftBody(e.target.value)}
               placeholder="Write your post..."
-              className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+              className="w-full px-3 py-2.5 text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
             />
           </div>
 
           {composerError && (
-            <p className="text-xs text-red-400">{composerError}</p>
+            <p className="text-xs text-red-700 dark:text-red-400">{composerError}</p>
           )}
 
           <div className="flex items-center justify-end gap-2.5 pt-2">
@@ -801,7 +801,7 @@ export function ForumSection({
                 setComposerOpen(false);
                 setComposerError(null);
               }}
-              className="px-4 py-2 text-xs font-medium border border-zinc-700 text-zinc-300 hover:border-zinc-400 cursor-pointer"
+              className="px-4 py-2 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-500 dark:hover:border-zinc-400 cursor-pointer"
             >
               Cancel
             </button>
@@ -819,16 +819,16 @@ export function ForumSection({
 
       {/* Thread List */}
       {filteredThreads.length === 0 ? (
-        <div className="bg-zinc-900 border border-zinc-800 p-10 text-center">
-          <div className="w-11 h-11 mx-auto mb-3 flex items-center justify-center bg-zinc-950 border border-zinc-800 text-zinc-400">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-10 text-center">
+          <div className="w-11 h-11 mx-auto mb-3 flex items-center justify-center bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
             <MessageSquare className="w-5 h-5" aria-hidden="true" />
           </div>
-          <h3 className="font-serif text-lg font-semibold text-zinc-100">
+          <h3 className="font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-100">
             {threads.length === 0
               ? 'No Forum Topics Yet'
               : 'No Matching Forum Topics'}
           </h3>
-          <p className="text-sm text-zinc-400 mt-1.5 max-w-md mx-auto">
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1.5 max-w-md mx-auto">
             {threads.length === 0
               ? 'Be the first logged-in member to start a thread in General, TV, Movies, or Live TV.'
               : 'Try clearing your search or switching to All Topics.'}
@@ -845,7 +845,7 @@ export function ForumSection({
           )}
         </div>
       ) : (
-        <div className="bg-zinc-900 border border-zinc-800 divide-y divide-zinc-800">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
           {filteredThreads.map((thread) => (
             <div
               key={thread.id}
@@ -858,31 +858,31 @@ export function ForumSection({
                   setActiveThreadId(thread.id);
                 }
               }}
-              className="w-full text-left p-4 sm:p-5 hover:bg-zinc-800/40 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-500"
+              className="w-full text-left p-4 sm:p-5 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-500"
             >
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-zinc-950 text-zinc-300 border border-zinc-700">
+                  <span className="px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-zinc-100 dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300 border border-zinc-300 dark:border-zinc-700">
                     {thread.category}
                   </span>
                   {thread.isPinned && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-amber-950/60 text-amber-300 border border-amber-800/70">
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70">
                       <Pin className="w-2.5 h-2.5" aria-hidden="true" />
                       Pinned
                     </span>
                   )}
                   {thread.isLocked && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-zinc-950 text-zinc-400 border border-zinc-700">
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-zinc-100 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border border-zinc-300 dark:border-zinc-700">
                       <Lock className="w-2.5 h-2.5" aria-hidden="true" />
                       Locked
                     </span>
                   )}
-                  <h3 className="font-serif text-base font-semibold text-zinc-100 truncate">
+                  <h3 className="font-serif text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                     {thread.title}
                   </h3>
                 </div>
 
-                <p className="text-xs text-zinc-400 line-clamp-1">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-1">
                   {thread.body}
                 </p>
 
@@ -894,12 +894,12 @@ export function ForumSection({
                         e.stopPropagation();
                         onOpenUserProfile(thread.authorHandle);
                       }}
-                      className="text-zinc-300 font-medium hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
+                      className="text-zinc-700 dark:text-zinc-300 font-medium hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
                     >
                       @{thread.authorHandle}
                     </button>
                   ) : (
-                    <span className="text-zinc-300 font-medium">
+                    <span className="text-zinc-700 dark:text-zinc-300 font-medium">
                       @{thread.authorHandle}
                     </span>
                   )}
@@ -909,8 +909,8 @@ export function ForumSection({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0 text-xs text-zinc-300 font-mono tabular-nums">
-                <MessageSquare className="w-3.5 h-3.5 text-zinc-500" aria-hidden="true" />
+              <div className="flex items-center gap-2 shrink-0 text-xs text-zinc-600 dark:text-zinc-300 font-mono tabular-nums">
+                <MessageSquare className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" aria-hidden="true" />
                 <span>
                   {thread.replyCount}{' '}
                   {thread.replyCount === 1 ? 'reply' : 'replies'}

@@ -485,21 +485,21 @@ export function SubmitModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="submit-modal-heading"
       onClick={onClose}
     >
       <div
-        className="bg-zinc-900 border border-zinc-800 text-zinc-100 w-full max-w-2xl max-h-[92vh] overflow-y-auto shadow-2xl"
+        className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 w-full max-w-2xl max-h-[92vh] overflow-y-auto shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sticky top-0 z-10 bg-zinc-900 border-b border-zinc-800 px-6 py-4 flex items-center justify-between gap-4">
+        <div className="sticky top-0 z-10 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 px-6 py-4 flex items-center justify-between gap-4">
           <div>
             <h2
               id="submit-modal-heading"
-              className="font-serif text-xl font-semibold text-zinc-50"
+              className="font-serif text-xl font-semibold text-zinc-950 dark:text-zinc-50"
             >
               Submit a Movie or TV Link
             </h2>
@@ -508,7 +508,7 @@ export function SubmitModal({
             type="button"
             onClick={onClose}
             aria-label="Close submission modal"
-            className="w-10 h-10 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors cursor-pointer"
+            className="w-10 h-10 flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -516,7 +516,7 @@ export function SubmitModal({
 
         <div className="p-6">
           {/* Segmented Mode Switcher */}
-          <div className="grid grid-cols-2 gap-1 p-1 bg-zinc-950 border border-zinc-800 mb-5">
+          <div className="grid grid-cols-2 gap-1 p-1 bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 mb-5">
             <button
               type="button"
               onClick={() => {
@@ -525,8 +525,8 @@ export function SubmitModal({
               }}
               className={`py-2 px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 mode === 'existing'
-                  ? 'bg-zinc-800 text-zinc-50'
-                  : 'text-zinc-400 hover:text-zinc-100'
+                  ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
               }`}
             >
               Link Existing Title
@@ -539,8 +539,8 @@ export function SubmitModal({
               }}
               className={`py-2 px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 mode === 'new'
-                  ? 'bg-zinc-800 text-zinc-50'
-                  : 'text-zinc-400 hover:text-zinc-100'
+                  ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
               }`}
             >
               Add New Movie / TV Show
@@ -548,41 +548,41 @@ export function SubmitModal({
           </div>
 
           {/* Policy Summary Strip */}
-          <div className="border border-zinc-800 bg-zinc-950 p-3.5 mb-5 text-xs text-zinc-400 space-y-1">
+          <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-3.5 mb-5 text-xs text-zinc-600 dark:text-zinc-400 space-y-1">
             <p>
-              <span className="font-semibold text-zinc-200">Max capacity:</span>{' '}
-              <span className="font-mono tabular-nums text-zinc-100">
+              <span className="font-semibold text-zinc-900 dark:text-zinc-200">Max capacity:</span>{' '}
+              <span className="font-mono tabular-nums text-zinc-950 dark:text-zinc-100">
                 {linkSettings.maxLinksPerTitle}
               </span>{' '}
               links per approved domain
               {user && role !== 'admin' && (
                 <>
                   {' · '}Your submissions:{' '}
-                  <span className="font-mono tabular-nums text-zinc-100">
+                  <span className="font-mono tabular-nums text-zinc-950 dark:text-zinc-100">
                     {userLinkCount} / {linkSettings.maxLinksPerUser}
                   </span>
                 </>
               )}
             </p>
             <p className="leading-relaxed">
-              <span className="font-semibold text-zinc-200">Approved domains:</span>{' '}
+              <span className="font-semibold text-zinc-900 dark:text-zinc-200">Approved domains:</span>{' '}
               {linkSettings.allowedDomains.join(' · ')}
             </p>
           </div>
 
           {!user ? (
-            <div className="border border-zinc-800 bg-zinc-950 p-6 text-center">
-              <h3 className="font-serif text-lg font-semibold text-zinc-50 mb-2">
+            <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-6 text-center">
+              <h3 className="font-serif text-lg font-semibold text-zinc-950 dark:text-zinc-50 mb-2">
                 Log in or create an anonymous handle
               </h3>
-              <p className="text-sm text-zinc-400 max-w-md mx-auto mb-5">
+              <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-md mx-auto mb-5">
                 Pick any handle and password to submit and track your links. No email, phone number, or external account is required.
               </p>
               <div className="flex items-center justify-center gap-3">
                 <button
                   type="button"
                   onClick={() => onOpenAuth('login')}
-                  className="px-5 py-2.5 text-sm font-medium border border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-zinc-500 transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-5 py-2.5 text-sm font-medium border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 hover:border-zinc-500 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Log In
                 </button>
@@ -596,7 +596,7 @@ export function SubmitModal({
               </div>
             </div>
           ) : userCapReached ? (
-            <div className="border border-amber-800/80 bg-amber-950/60 p-6 text-center text-sm text-amber-200">
+            <div className="border border-amber-300 dark:border-amber-800/80 bg-amber-50 dark:bg-amber-950/60 p-6 text-center text-sm text-amber-800 dark:text-amber-200">
               You have reached your maximum allowance of{' '}
               <span className="font-mono font-semibold">
                 {linkSettings.maxLinksPerUser}
@@ -608,7 +608,7 @@ export function SubmitModal({
               {error && (
                 <div
                   role="alert"
-                  className="p-3 text-xs text-red-300 bg-red-950/60 border border-red-800/80"
+                  className="p-3 text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/60 border border-red-300 dark:border-red-800/80"
                 >
                   {error}
                 </div>
@@ -616,12 +616,12 @@ export function SubmitModal({
 
               {mode === 'existing' ? (
                 <div className="space-y-3">
-                  <label className="block text-xs font-medium text-zinc-300">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
                     Search &amp; Select a Movie or TV Show (Live API + Archive)
                   </label>
                   <div className="relative">
                     <Search
-                      className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2"
+                      className="w-4 h-4 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2"
                       aria-hidden="true"
                     />
                     <input
@@ -629,7 +629,7 @@ export function SubmitModal({
                       value={targetQuery}
                       onChange={(e) => setTargetQuery(e.target.value)}
                       placeholder="Type a movie or TV show title (e.g., Severance, Dune)..."
-                      className="w-full pl-9 pr-4 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                      className="w-full pl-9 pr-4 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                     />
                   </div>
 
@@ -637,12 +637,12 @@ export function SubmitModal({
                     <div
                       className={`flex items-center justify-between gap-3 p-3 border ${
                         selectedDomainFull
-                          ? 'bg-amber-950/50 border-amber-800/80'
-                          : 'bg-blue-950/40 border-blue-800/80'
+                          ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-800/80'
+                          : 'bg-blue-50 dark:bg-blue-950/40 border-blue-300 dark:border-blue-800/80'
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-12 shrink-0 overflow-hidden bg-zinc-800">
+                        <div className="w-9 h-12 shrink-0 overflow-hidden bg-zinc-200 dark:bg-zinc-800">
                           <PosterImage
                             src={selectedTarget.posterUrl}
                             alt={selectedTarget.title}
@@ -651,10 +651,10 @@ export function SubmitModal({
                           />
                         </div>
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-zinc-100 truncate">
+                          <p className="text-sm font-semibold text-zinc-950 dark:text-zinc-100 truncate">
                             {selectedTarget.title}
                           </p>
-                          <p className="text-xs text-zinc-400">
+                          <p className="text-xs text-zinc-600 dark:text-zinc-400">
                             {selectedTarget.mediaType === 'movie' ? 'Movie' : 'TV Show'} ·{' '}
                             <span className="font-mono tabular-nums">
                               {selectedTarget.releaseYear}
@@ -672,7 +672,9 @@ export function SubmitModal({
                       </div>
                       <span
                         className={`inline-flex items-center gap-1 text-xs font-medium shrink-0 ${
-                          selectedDomainFull ? 'text-amber-300' : 'text-blue-400'
+                          selectedDomainFull
+                            ? 'text-amber-700 dark:text-amber-300'
+                            : 'text-blue-600 dark:text-blue-400'
                         }`}
                       >
                         <Check className="w-3.5 h-3.5" aria-hidden="true" />
@@ -681,14 +683,14 @@ export function SubmitModal({
                     </div>
                   )}
 
-                  <div className="border border-zinc-800 divide-y divide-zinc-800 max-h-48 overflow-y-auto bg-zinc-950">
+                  <div className="border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800 max-h-48 overflow-y-auto bg-zinc-50 dark:bg-zinc-950">
                     {searchingApi && (
-                      <p className="p-3 text-xs text-zinc-400">
+                      <p className="p-3 text-xs text-zinc-600 dark:text-zinc-400">
                         Searching movie &amp; television APIs...
                       </p>
                     )}
                     {!searchingApi && pickerList.length === 0 && (
-                      <p className="p-3 text-xs text-zinc-400">
+                      <p className="p-3 text-xs text-zinc-600 dark:text-zinc-400">
                         No matches found. Switch to &ldquo;Add New Movie / TV Show&rdquo; above to search TMDB or add it.
                       </p>
                     )}
@@ -707,14 +709,16 @@ export function SubmitModal({
                             setEpisodeTitleInput('');
                           }}
                           className={`w-full text-left px-3 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                            active ? 'bg-zinc-800' : 'hover:bg-zinc-900'
+                            active
+                              ? 'bg-zinc-200/80 dark:bg-zinc-800'
+                              : 'hover:bg-zinc-100 dark:hover:bg-zinc-900'
                           }`}
                         >
                           <div className="min-w-0">
-                            <p className="text-sm font-medium text-zinc-100 truncate">
+                            <p className="text-sm font-medium text-zinc-950 dark:text-zinc-100 truncate">
                               {candidate.title}
                             </p>
-                            <p className="text-xs text-zinc-400">
+                            <p className="text-xs text-zinc-600 dark:text-zinc-400">
                               {candidate.mediaType === 'movie' ? 'Movie' : 'TV Show'} ·{' '}
                               <span className="font-mono tabular-nums">
                                 {candidate.releaseYear}
@@ -725,7 +729,7 @@ export function SubmitModal({
                               </span>
                             </p>
                           </div>
-                          <span className="text-xs font-medium shrink-0 text-blue-400">
+                          <span className="text-xs font-medium shrink-0 text-blue-600 dark:text-blue-400">
                             {active ? 'Selected' : 'Select'}
                           </span>
                         </button>
@@ -734,12 +738,12 @@ export function SubmitModal({
                   </div>
                 </div>
               ) : (
-                <div className="space-y-4 pb-2 border-b border-zinc-800">
+                <div className="space-y-4 pb-2 border-b border-zinc-200 dark:border-zinc-800">
                   {/* TMDB Search-to-Autofill */}
                   {!selectedNewMatch && !manualEntryMode ? (
                     <div className="space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label className="block text-xs font-medium text-zinc-200">
+                        <label className="block text-xs font-medium text-zinc-800 dark:text-zinc-200">
                           Search TMDB (themoviedb.org) to Auto-Fill Title Info
                         </label>
                         <button
@@ -749,7 +753,7 @@ export function SubmitModal({
                             setNewSourceApi('community');
                             setNewExternalId('');
                           }}
-                          className="text-xs text-blue-400 hover:text-blue-300 underline underline-offset-2 cursor-pointer"
+                          className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 underline underline-offset-2 cursor-pointer"
                         >
                           Enter manually instead
                         </button>
@@ -758,7 +762,7 @@ export function SubmitModal({
                       <div className="flex gap-2">
                         <div className="relative flex-1">
                           <Search
-                            className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2"
+                            className="w-4 h-4 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2"
                             aria-hidden="true"
                           />
                           <input
@@ -766,7 +770,7 @@ export function SubmitModal({
                             value={tmdbQuery}
                             onChange={(e) => setTmdbQuery(e.target.value)}
                             placeholder="Search any movie or TV show (e.g., Interstellar, Breaking Bad)..."
-                            className="w-full pl-9 pr-4 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                            className="w-full pl-9 pr-4 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                           />
                         </div>
                         <select
@@ -777,7 +781,7 @@ export function SubmitModal({
                             )
                           }
                           aria-label="Filter title search by type"
-                          className="px-3 py-2.5 text-xs bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                          className="px-3 py-2.5 text-xs bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
                         >
                           <option value="all">Movies &amp; TV</option>
                           <option value="movie">Movies Only</option>
@@ -787,19 +791,19 @@ export function SubmitModal({
 
                       {tmdbConfigured === false && (
                         <p className="text-[11px] text-zinc-500">
-                          Tip: Add <span className="font-mono text-zinc-300">TMDB_API_KEY</span> to your <span className="font-mono text-zinc-300">.env</span> to search themoviedb.org live (currently searching synced local TMDB &amp; TVMaze catalogs).
+                          Tip: Add <span className="font-mono text-zinc-700 dark:text-zinc-300">TMDB_API_KEY</span> to your <span className="font-mono text-zinc-700 dark:text-zinc-300">.env</span> to search themoviedb.org live (currently searching synced local TMDB &amp; TVMaze catalogs).
                         </p>
                       )}
 
                       {tmdbQuery.trim().length >= 2 && (
-                        <div className="border border-zinc-800 divide-y divide-zinc-800 max-h-60 overflow-y-auto bg-zinc-950">
+                        <div className="border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800 max-h-60 overflow-y-auto bg-zinc-50 dark:bg-zinc-950">
                           {tmdbSearching ? (
-                            <p className="p-3 text-xs text-zinc-400">
+                            <p className="p-3 text-xs text-zinc-600 dark:text-zinc-400">
                               Searching movie &amp; television database...
                             </p>
                           ) : tmdbResults.length === 0 ? (
                             <div className="p-4 text-center space-y-2">
-                              <p className="text-xs text-zinc-400">
+                              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                                 No matching titles found for &ldquo;{tmdbQuery.trim()}&rdquo;.
                               </p>
                               <button
@@ -808,7 +812,7 @@ export function SubmitModal({
                                   setNewTitle(tmdbQuery.trim());
                                   setManualEntryMode(true);
                                 }}
-                                className="text-xs font-medium text-blue-400 hover:text-blue-300 underline underline-offset-2 cursor-pointer"
+                                className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 underline underline-offset-2 cursor-pointer"
                               >
                                 Add &ldquo;{tmdbQuery.trim()}&rdquo; manually
                               </button>
@@ -819,10 +823,10 @@ export function SubmitModal({
                                 key={candidate.mediaKey}
                                 type="button"
                                 onClick={() => handleSelectNewMatch(candidate)}
-                                className="w-full text-left px-3 py-2.5 flex items-center justify-between gap-3 hover:bg-zinc-900 transition-colors cursor-pointer"
+                                className="w-full text-left px-3 py-2.5 flex items-center justify-between gap-3 hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
                               >
                                 <div className="flex items-center gap-3 min-w-0">
-                                  <div className="w-9 h-12 shrink-0 overflow-hidden bg-zinc-800">
+                                  <div className="w-9 h-12 shrink-0 overflow-hidden bg-zinc-200 dark:bg-zinc-800">
                                     <PosterImage
                                       src={candidate.posterUrl}
                                       alt={candidate.title}
@@ -831,10 +835,10 @@ export function SubmitModal({
                                     />
                                   </div>
                                   <div className="min-w-0">
-                                    <p className="text-sm font-medium text-zinc-100 truncate">
+                                    <p className="text-sm font-medium text-zinc-950 dark:text-zinc-100 truncate">
                                       {candidate.title}
                                     </p>
-                                    <p className="text-xs text-zinc-400 truncate">
+                                    <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate">
                                       {candidate.mediaType === 'movie'
                                         ? 'Movie'
                                         : 'TV Show'}{' '}
@@ -846,7 +850,7 @@ export function SubmitModal({
                                     </p>
                                   </div>
                                 </div>
-                                <span className="text-xs font-medium text-blue-400 shrink-0">
+                                <span className="text-xs font-medium text-blue-600 dark:text-blue-400 shrink-0">
                                   Select
                                 </span>
                               </button>
@@ -856,10 +860,10 @@ export function SubmitModal({
                       )}
                     </div>
                   ) : selectedNewMatch ? (
-                    <div className="border border-blue-800/80 bg-blue-950/30 p-3.5 space-y-3">
+                    <div className="border border-blue-300 dark:border-blue-800/80 bg-blue-50 dark:bg-blue-950/30 p-3.5 space-y-3">
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-start gap-3 min-w-0">
-                          <div className="w-12 h-18 shrink-0 overflow-hidden bg-zinc-800 border border-zinc-700">
+                          <div className="w-12 h-18 shrink-0 overflow-hidden bg-zinc-200 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700">
                             <PosterImage
                               src={newPosterUrl}
                               alt={newTitle}
@@ -869,25 +873,25 @@ export function SubmitModal({
                           </div>
                           <div className="min-w-0 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-semibold text-zinc-50 truncate">
+                              <p className="text-sm font-semibold text-zinc-950 dark:text-zinc-50 truncate">
                                 {newTitle}
                               </p>
-                              <span className="text-[11px] font-mono text-zinc-300">
+                              <span className="text-[11px] font-mono text-zinc-600 dark:text-zinc-300">
                                 ({newYear})
                               </span>
                             </div>
-                            <p className="text-xs text-zinc-400">
+                            <p className="text-xs text-zinc-600 dark:text-zinc-400">
                               {newMediaType === 'movie' ? 'Movie' : 'TV Show'} ·{' '}
                               {newGenre}
                               {newCreator ? ` · ${newCreator}` : ''}
                             </p>
                             {loadingMatchDetails ? (
-                              <p className="text-[11px] text-zinc-400 font-mono">
+                              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 font-mono">
                                 Loading full title metadata...
                               </p>
                             ) : (
                               newDescription && (
-                                <p className="text-xs text-zinc-400 line-clamp-2 leading-relaxed">
+                                <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2 leading-relaxed">
                                   {newDescription}
                                 </p>
                               )
@@ -899,7 +903,7 @@ export function SubmitModal({
                           <button
                             type="button"
                             onClick={() => setManualEntryMode((prev) => !prev)}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-xs border border-zinc-700 text-zinc-300 hover:border-zinc-400 cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-xs border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-transparent text-zinc-700 dark:text-zinc-300 hover:border-zinc-500 dark:hover:border-zinc-400 cursor-pointer"
                           >
                             <Pencil className="w-3 h-3" aria-hidden="true" />
                             {manualEntryMode ? 'Hide Edit' : 'Edit'}
@@ -907,7 +911,7 @@ export function SubmitModal({
                           <button
                             type="button"
                             onClick={clearSelectedNewMatch}
-                            className="px-2 py-1 text-xs border border-zinc-700 text-zinc-300 hover:border-red-500 hover:text-red-300 cursor-pointer"
+                            className="px-2 py-1 text-xs border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-transparent text-zinc-700 dark:text-zinc-300 hover:border-red-500 hover:text-red-600 dark:hover:text-red-300 cursor-pointer"
                           >
                             Change
                           </button>
@@ -916,13 +920,13 @@ export function SubmitModal({
                     </div>
                   ) : (
                     <div className="flex items-center justify-between gap-2 pb-1">
-                      <span className="text-xs font-medium text-zinc-300">
+                      <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
                         Manual Title Details
                       </span>
                       <button
                         type="button"
                         onClick={() => setManualEntryMode(false)}
-                        className="text-xs text-blue-400 hover:text-blue-300 underline underline-offset-2 cursor-pointer"
+                        className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 underline underline-offset-2 cursor-pointer"
                       >
                         Search TMDB instead
                       </button>
@@ -934,7 +938,7 @@ export function SubmitModal({
                     <div className="space-y-4 pt-1">
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div className="sm:col-span-2">
-                          <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                             Movie or TV Show Title
                           </label>
                           <input
@@ -944,17 +948,17 @@ export function SubmitModal({
                             placeholder="e.g., Past Lives"
                             value={newTitle}
                             onChange={(e) => setNewTitle(e.target.value)}
-                            className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                            className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                             Format
                           </label>
                           <select
                             value={newMediaType}
                             onChange={(e) => setNewMediaType(e.target.value as MediaType)}
-                            className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                            className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
                           >
                             <option value="movie">Movie</option>
                             <option value="tv">TV Show</option>
@@ -964,7 +968,7 @@ export function SubmitModal({
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div>
-                          <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                             Release Year
                           </label>
                           <input
@@ -974,11 +978,11 @@ export function SubmitModal({
                             max={FIELD_LIMITS.yearMax}
                             value={newYear}
                             onChange={(e) => setNewYear(e.target.value)}
-                            className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                            className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                             Primary Genre
                           </label>
                           <input
@@ -988,11 +992,11 @@ export function SubmitModal({
                             placeholder="Drama, Sci-Fi, Documentary..."
                             value={newGenre}
                             onChange={(e) => setNewGenre(e.target.value)}
-                            className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                            className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                             Director or Network
                           </label>
                           <input
@@ -1001,13 +1005,13 @@ export function SubmitModal({
                             placeholder="e.g., Celine Song / HBO"
                             value={newCreator}
                             onChange={(e) => setNewCreator(e.target.value)}
-                            className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                            className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                           />
                         </div>
                       </div>
 
                       <div>
-                        <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                           Poster Image URL (Optional, https://)
                         </label>
                         <input
@@ -1016,12 +1020,12 @@ export function SubmitModal({
                           placeholder="https://..."
                           value={newPosterUrl}
                           onChange={(e) => setNewPosterUrl(e.target.value)}
-                          className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                          className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                           Synopsis (Optional)
                         </label>
                         <textarea
@@ -1030,7 +1034,7 @@ export function SubmitModal({
                           placeholder="Brief description of the film or series..."
                           value={newDescription}
                           onChange={(e) => setNewDescription(e.target.value)}
-                          className="w-full px-3 py-2 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                          className="w-full px-3 py-2 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                         />
                       </div>
                     </div>
@@ -1040,17 +1044,17 @@ export function SubmitModal({
 
               {/* TV Show Season & Episode Selector */}
               {activeMediaType === 'tv' && (mode === 'existing' || selectedNewMatch !== null || manualEntryMode) && (
-                <div className="border border-zinc-800 bg-zinc-950 p-4 space-y-3">
+                <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-3">
-                      <p className="text-xs font-semibold text-zinc-200 uppercase tracking-wider font-mono">
+                      <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 uppercase tracking-wider font-mono">
                         Season &amp; Episode Target
                       </p>
                       {tvSeasons.length > 0 && (
                         <button
                           type="button"
                           onClick={() => setCustomTvInput((prev) => !prev)}
-                          className="text-xs font-medium text-blue-400 hover:text-blue-300 underline underline-offset-2 cursor-pointer"
+                          className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 underline underline-offset-2 cursor-pointer"
                         >
                           {customTvInput
                             ? 'Use Episode List'
@@ -1058,7 +1062,7 @@ export function SubmitModal({
                         </button>
                       )}
                     </div>
-                    <span className="text-xs text-zinc-400">
+                    <span className="text-xs text-zinc-600 dark:text-zinc-400">
                       {loadingSeasons
                         ? 'Loading episodes...'
                         : tvSeasons.length > 0
@@ -1070,7 +1074,7 @@ export function SubmitModal({
                   {tvSeasons.length > 0 && !customTvInput ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                           Season
                         </label>
                         <select
@@ -1080,7 +1084,7 @@ export function SubmitModal({
                             setEpisodeInput('');
                             setEpisodeTitleInput('');
                           }}
-                          className="w-full px-3 py-2.5 text-sm bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                          className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
                         >
                           <option value="">Series-Wide (All Seasons)</option>
                           {tvSeasons.map((s) => (
@@ -1092,7 +1096,7 @@ export function SubmitModal({
                       </div>
 
                       <div>
-                        <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                           Episode
                         </label>
                         <select
@@ -1106,7 +1110,7 @@ export function SubmitModal({
                             );
                             setEpisodeTitleInput(matched ? matched.name : '');
                           }}
-                          className="w-full px-3 py-2.5 text-sm bg-zinc-900 border border-zinc-700 text-zinc-100 disabled:opacity-50 focus:outline-none focus:border-blue-500"
+                          className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 disabled:opacity-50 focus:outline-none focus:border-blue-500"
                         >
                           <option value="">
                             {parsedSeason !== null
@@ -1124,7 +1128,7 @@ export function SubmitModal({
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
-                        <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                           Season # (Optional)
                         </label>
                         <input
@@ -1140,12 +1144,12 @@ export function SubmitModal({
                               setEpisodeTitleInput('');
                             }
                           }}
-                          className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                          className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                           Episode # (Optional)
                         </label>
                         <input
@@ -1159,12 +1163,12 @@ export function SubmitModal({
                             setEpisodeInput(e.target.value);
                             if (!e.target.value) setEpisodeTitleInput('');
                           }}
-                          className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 disabled:opacity-50 focus:outline-none focus:border-blue-500"
+                          className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 disabled:opacity-50 focus:outline-none focus:border-blue-500"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                           Episode Title (Optional)
                         </label>
                         <input
@@ -1174,7 +1178,7 @@ export function SubmitModal({
                           placeholder="e.g., Pilot"
                           value={episodeTitleInput}
                           onChange={(e) => setEpisodeTitleInput(e.target.value)}
-                          className="w-full px-3 py-2.5 text-sm bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 disabled:opacity-50 focus:outline-none focus:border-blue-500"
+                          className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 disabled:opacity-50 focus:outline-none focus:border-blue-500"
                         />
                       </div>
                     </div>
@@ -1185,7 +1189,7 @@ export function SubmitModal({
               {/* Shared Link Fields */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                     {mode === 'new'
                       ? 'Initial Link URL (Optional — leave blank to add title only)'
                       : 'Link URL (Approved Domains Only)'}
@@ -1197,12 +1201,12 @@ export function SubmitModal({
                     placeholder="https://streamcash.to/..."
                     value={url}
                     onChange={(e) => setUrl(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                    className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                     {mode === 'new' && !url.trim()
                       ? 'Quality (If Adding Link)'
                       : 'Quality (Required)'}
@@ -1211,7 +1215,7 @@ export function SubmitModal({
                     required={mode === 'existing' || url.trim().length > 0}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                    className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
                   >
                     <option value="">Select quality...</option>
                     {LINK_QUALITY_OPTIONS.map((q) => (
@@ -1223,18 +1227,18 @@ export function SubmitModal({
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-800">
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-200 dark:border-zinc-800">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2.5 text-sm font-medium text-zinc-400 hover:text-zinc-100 cursor-pointer"
+                  className="px-4 py-2.5 text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting || selectedDomainFull}
-                  className="px-5 py-2.5 text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:bg-zinc-800 disabled:text-zinc-500 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  className="px-5 py-2.5 text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:bg-zinc-200 dark:disabled:bg-zinc-800 disabled:text-zinc-500 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
                   {selectedDomainFull
                     ? `Domain Limit Reached (${activeDomain})`

@@ -21,6 +21,8 @@ import type {
   SubmittedTitleRecord,
   CountdownShowFilter,
   CountdownSourceFilter,
+  TeamMemberSummary,
+  TeamMessageRecord,
   TmdbSyncStatus,
   TvCountdownItem,
   TvMazeSyncStatus,
@@ -64,6 +66,7 @@ export interface CommunitySnapshot {
   onlineCount?: number;
   liveTvChannels?: LiveTvChannelRecord[];
   forumThreads?: ForumThreadRecord[];
+  teamMessageCount?: number;
 }
 
 export interface AuthSessionResponse {
@@ -906,4 +909,45 @@ export async function deleteForumReply(
     }
   );
 }
+
+export async function fetchTeamMessages(token: string): Promise<{
+  messages: TeamMessageRecord[];
+  members: TeamMemberSummary[];
+}> {
+  return apiRequest<{
+    messages: TeamMessageRecord[];
+    members: TeamMemberSummary[];
+  }>('/api/team-messages', {
+    token,
+  });
+}
+
+export async function createTeamMessage(
+  token: string,
+  body: string
+): Promise<TeamMessageRecord> {
+  const res = await apiRequest<{ message: TeamMessageRecord }>(
+    '/api/team-messages',
+    {
+      method: 'POST',
+      token,
+      body: { body },
+    }
+  );
+  return res.message;
+}
+
+export async function deleteTeamMessage(
+  token: string,
+  messageId: string
+): Promise<void> {
+  await apiRequest<{ ok: boolean }>(
+    `/api/team-messages/${encodeURIComponent(messageId)}`,
+    {
+      method: 'DELETE',
+      token,
+    }
+  );
+}
+
 

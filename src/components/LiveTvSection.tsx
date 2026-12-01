@@ -436,9 +436,9 @@ function LiveTvTile({
   }
 
   return (
-    <article className="bg-zinc-900 border border-zinc-800 flex flex-col overflow-hidden">
+    <article className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col overflow-hidden">
       {/* Embedded 16:9 Player Stage */}
-      <div className="relative aspect-video bg-zinc-950 border-b border-zinc-800 overflow-hidden">
+      <div className="relative aspect-video bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800 overflow-hidden">
         <div
           ref={playerContainerRef}
           className="w-full h-full bg-black"
@@ -519,13 +519,13 @@ function LiveTvTile({
       {/* Channel Metadata & Player Controls */}
       <div className="p-4 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="font-serif text-base font-semibold text-zinc-100 truncate">
+          <h3 className="font-serif text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate">
             {channel.name}
           </h3>
-          <div className="flex items-center gap-2 text-xs text-zinc-400 mt-0.5">
+          <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
             <span className="truncate">{channel.category || 'General'}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono uppercase text-[11px] text-zinc-300">
+            <span className="font-mono uppercase text-[11px] text-zinc-700 dark:text-zinc-300">
               {detectedKind === 'mpegts' ? 'MPEG-TS' : 'HLS · Plyr'}
             </span>
           </div>
@@ -538,7 +538,7 @@ function LiveTvTile({
                 type="button"
                 onClick={() => setIsMuted((m) => !m)}
                 aria-label={isMuted ? `Unmute ${channel.name}` : `Mute ${channel.name}`}
-                className="w-8 h-8 flex items-center justify-center border border-zinc-700 text-zinc-300 hover:border-zinc-400 hover:text-zinc-100 cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-zinc-500 dark:hover:border-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 cursor-pointer"
               >
                 {isMuted ? (
                   <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
@@ -550,7 +550,7 @@ function LiveTvTile({
                 type="button"
                 onClick={handleFullscreen}
                 aria-label={`Fullscreen ${channel.name}`}
-                className="w-8 h-8 flex items-center justify-center border border-zinc-700 text-zinc-300 hover:border-zinc-400 hover:text-zinc-100 cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-zinc-500 dark:hover:border-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 cursor-pointer"
               >
                 <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -561,7 +561,7 @@ function LiveTvTile({
                   setErrorMessage(null);
                 }}
                 aria-label={`Stop ${channel.name}`}
-                className="w-8 h-8 flex items-center justify-center border border-zinc-700 text-zinc-300 hover:border-red-500 hover:text-red-300 cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-red-500 hover:text-red-600 dark:hover:text-red-300 cursor-pointer"
               >
                 <Square className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -575,7 +575,7 @@ function LiveTvTile({
                 setIsPlaying(true);
               }}
               aria-label={`Play ${channel.name}`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-zinc-700 text-zinc-200 hover:border-zinc-400 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-400 cursor-pointer whitespace-nowrap"
             >
               <Play className="w-3 h-3" aria-hidden="true" />
               Play
@@ -679,20 +679,20 @@ function LiveTvLeaderboardAd({
 
   if (isConfigured) {
     const cardInner = (
-      <div className="w-full h-full bg-zinc-900 border border-zinc-800 px-4 py-2.5 flex items-center justify-between gap-4 group hover:border-zinc-700 transition-colors">
+      <div className="w-full h-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 px-4 py-2.5 flex items-center justify-between gap-4 group hover:border-zinc-400 dark:hover:border-zinc-700 transition-colors">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 mb-0.5">
-            <span className="px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider bg-zinc-950 text-zinc-400 border border-zinc-800">
+            <span className="px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider bg-zinc-100 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800">
               Sponsored
             </span>
             {ad.title && (
-              <p className="text-sm font-semibold text-zinc-100 truncate">
+              <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                 {ad.title}
               </p>
             )}
           </div>
           {ad.subtitle && (
-            <p className="text-xs text-zinc-400 truncate">{ad.subtitle}</p>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate">{ad.subtitle}</p>
           )}
         </div>
 
@@ -729,7 +729,7 @@ function LiveTvLeaderboardAd({
               type="button"
               onClick={onConfigureAd}
               aria-label="Edit 728x90 Live TV ad slot"
-              className="absolute top-1.5 right-1.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium bg-zinc-950/90 text-zinc-200 border border-zinc-700 hover:border-zinc-400 cursor-pointer"
+              className="absolute top-1.5 right-1.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium bg-white dark:bg-zinc-950/90 text-zinc-800 dark:text-zinc-200 border border-zinc-300 dark:border-zinc-700 hover:border-zinc-500 dark:hover:border-zinc-400 cursor-pointer"
             >
               <Settings2 className="w-2.5 h-2.5" aria-hidden="true" />
               Edit Ad
@@ -742,16 +742,16 @@ function LiveTvLeaderboardAd({
 
   return (
     <div className="w-full flex justify-center py-1">
-      <div className="w-[728px] max-w-full h-[90px] border border-dashed border-zinc-700 bg-zinc-900/50 px-4 py-2.5 flex items-center justify-between gap-3">
+      <div className="w-[728px] max-w-full h-[90px] border border-dashed border-zinc-300 dark:border-zinc-700 bg-white/80 dark:bg-zinc-900/50 px-4 py-2.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 shrink-0 flex items-center justify-center bg-zinc-950 border border-zinc-800 text-zinc-400">
+          <div className="w-8 h-8 shrink-0 flex items-center justify-center bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
             <Megaphone className="w-4 h-4" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+            <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
               Ad Space · 728×90
             </p>
-            <p className="text-xs font-medium text-zinc-200 truncate">
+            <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate">
               Live TV Leaderboard Placement
             </p>
           </div>
@@ -760,7 +760,7 @@ function LiveTvLeaderboardAd({
           <button
             type="button"
             onClick={onConfigureAd}
-            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-zinc-100 text-zinc-950 hover:bg-white transition-colors cursor-pointer whitespace-nowrap"
+            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-white transition-colors cursor-pointer whitespace-nowrap"
           >
             <Settings2 className="w-3 h-3" aria-hidden="true" />
             Configure Ad
@@ -801,14 +801,14 @@ export function LiveTvSection({
   if (channels.length === 0) {
     return (
       <div className="space-y-6">
-        <div className="bg-zinc-900 border border-zinc-800 p-10 text-center">
-          <div className="w-11 h-11 mx-auto mb-3 flex items-center justify-center bg-zinc-950 border border-zinc-800 text-zinc-400">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-10 text-center">
+          <div className="w-11 h-11 mx-auto mb-3 flex items-center justify-center bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
             <Radio className="w-5 h-5" aria-hidden="true" />
           </div>
-          <h3 className="font-serif text-lg font-semibold text-zinc-100">
+          <h3 className="font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-100">
             No Live TV Channels Configured
           </h3>
-          <p className="text-sm text-zinc-400 mt-1.5 max-w-md mx-auto">
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1.5 max-w-md mx-auto">
             Admins can add `.m3u8` (HLS) and `.ts` (MPEG-TS) broadcast stream URLs to populate this 3×3 live channel grid.
           </p>
           {isAdmin && (
@@ -835,13 +835,13 @@ export function LiveTvSection({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-zinc-400">
+        <p className="text-xs text-zinc-600 dark:text-zinc-400">
           Showing{' '}
-          <span className="font-mono tabular-nums text-zinc-200">
+          <span className="font-mono tabular-nums text-zinc-900 dark:text-zinc-200">
             {visibleChannels.length}
           </span>{' '}
           of{' '}
-          <span className="font-mono tabular-nums text-zinc-200">
+          <span className="font-mono tabular-nums text-zinc-900 dark:text-zinc-200">
             {channels.length}
           </span>{' '}
           live channels · Powered by Plyr + HLS.js (.m3u8) &amp; MPEG-TS (.ts)
@@ -851,7 +851,7 @@ export function LiveTvSection({
           <button
             type="button"
             onClick={() => setGlobalPlayNonce((n) => n + 1)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-zinc-400 transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-400 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Play className="w-3 h-3" aria-hidden="true" />
             Play Visible (Muted)
@@ -859,7 +859,7 @@ export function LiveTvSection({
           <button
             type="button"
             onClick={() => setGlobalStopNonce((n) => n + 1)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-zinc-900 border border-zinc-700 text-zinc-300 hover:border-zinc-400 transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-500 dark:hover:border-zinc-400 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Square className="w-3 h-3" aria-hidden="true" />
             Stop All
@@ -905,7 +905,7 @@ export function LiveTvSection({
           <button
             type="button"
             onClick={onLoadMore}
-            className="px-6 py-3 text-sm font-medium bg-zinc-900 border border-zinc-700 text-zinc-100 hover:border-zinc-400 transition-colors cursor-pointer"
+            className="px-6 py-3 text-sm font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 hover:border-zinc-500 dark:hover:border-zinc-400 transition-colors cursor-pointer"
           >
             Load More Channels ({remainingCount.toLocaleString()} remaining)
           </button>

@@ -627,28 +627,28 @@ export function ModerationConsoleModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="moderation-modal-title"
       onClick={onClose}
     >
       <div
-        className="bg-zinc-900 border border-zinc-800 text-zinc-100 w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl"
+        className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="sticky top-0 z-10 bg-zinc-900 border-b border-zinc-800 px-6 py-4 flex items-center justify-between gap-4">
+        <div className="sticky top-0 z-10 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 px-6 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <ShieldCheck className="w-5 h-5 text-blue-400 shrink-0" aria-hidden="true" />
+            <ShieldCheck className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0" aria-hidden="true" />
             <div>
               <h2
                 id="moderation-modal-title"
-                className="font-serif text-xl font-semibold text-zinc-50"
+                className="font-serif text-xl font-semibold text-zinc-950 dark:text-zinc-50"
               >
                 {isAdmin ? 'Admin & Moderation Console' : 'Moderator Verification Queue'}
               </h2>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 Your tier: {MEMBER_ROLE_LABELS[currentRole]}
               </p>
             </div>
@@ -658,7 +658,7 @@ export function ModerationConsoleModal({
             type="button"
             onClick={onClose}
             aria-label="Close moderation console"
-            className="w-10 h-10 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors cursor-pointer"
+            className="w-10 h-10 flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -666,28 +666,28 @@ export function ModerationConsoleModal({
 
         <div className="p-6 space-y-6">
           {/* Role Capabilities Overview */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 border border-zinc-800 bg-zinc-950 p-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-4 text-xs">
             <div>
-              <p className="font-semibold text-zinc-100 mb-1">Submitter</p>
-              <p className="text-zinc-400 leading-relaxed">
+              <p className="font-semibold text-zinc-950 dark:text-zinc-100 mb-1">Submitter</p>
+              <p className="text-zinc-600 dark:text-zinc-400 leading-relaxed">
                 Submits links from approved domains up to per-domain and personal caps (queued as pending).
               </p>
             </div>
             <div>
-              <p className="font-semibold text-zinc-100 mb-1">Approved Submitter</p>
-              <p className="text-zinc-400 leading-relaxed">
+              <p className="font-semibold text-zinc-950 dark:text-zinc-100 mb-1">Approved Submitter</p>
+              <p className="text-zinc-600 dark:text-zinc-400 leading-relaxed">
                 Trusted contributor whose submitted links are automatically accepted and marked verified.
               </p>
             </div>
             <div>
-              <p className="font-semibold text-zinc-100 mb-1">Moderator</p>
-              <p className="text-zinc-400 leading-relaxed">
+              <p className="font-semibold text-zinc-950 dark:text-zinc-100 mb-1">Moderator</p>
+              <p className="text-zinc-600 dark:text-zinc-400 leading-relaxed">
                 Submits verified links and verifies or rejects submitted links in the review queue.
               </p>
             </div>
             <div>
-              <p className="font-semibold text-zinc-100 mb-1">Admin</p>
-              <p className="text-zinc-400 leading-relaxed">
+              <p className="font-semibold text-zinc-950 dark:text-zinc-100 mb-1">Admin</p>
+              <p className="text-zinc-600 dark:text-zinc-400 leading-relaxed">
                 Full rights: verify/delete links, manage member tiers, and configure allowed domains &amp; caps.
               </p>
             </div>
@@ -695,7 +695,7 @@ export function ModerationConsoleModal({
 
           {/* Section Switcher */}
           {isModerator && (
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-zinc-950 border border-zinc-800 w-fit">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 w-fit">
               <button
                 type="button"
                 onClick={() => {
@@ -704,8 +704,8 @@ export function ModerationConsoleModal({
                 }}
                 className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   activeTab === 'queue'
-                    ? 'bg-zinc-800 text-zinc-50'
-                    : 'text-zinc-400 hover:text-zinc-100'
+                    ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
                 }`}
               >
                 Verification Queue ({pendingCount} pending)
@@ -718,10 +718,10 @@ export function ModerationConsoleModal({
                 }}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   activeTab === 'reports'
-                    ? 'bg-zinc-800 text-zinc-50'
+                    ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs dark:shadow-none'
                     : reportedLinkGroups.length > 0
-                      ? 'text-amber-300 hover:text-amber-200'
-                      : 'text-zinc-400 hover:text-zinc-100'
+                      ? 'text-amber-700 dark:text-amber-300 hover:text-amber-800 dark:hover:text-amber-200'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
                 }`}
               >
                 <Flag className="w-3.5 h-3.5" aria-hidden="true" />
@@ -737,8 +737,8 @@ export function ModerationConsoleModal({
                     }}
                     className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       activeTab === 'members'
-                        ? 'bg-zinc-800 text-zinc-50'
-                        : 'text-zinc-400 hover:text-zinc-100'
+                        ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
                     }`}
                   >
                     Member Tiers ({members.length})
@@ -751,8 +751,8 @@ export function ModerationConsoleModal({
                     }}
                     className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       activeTab === 'policy'
-                        ? 'bg-zinc-800 text-zinc-50'
-                        : 'text-zinc-400 hover:text-zinc-100'
+                        ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
                     }`}
                   >
                     Link Policy ({linkSettings.allowedDomains.length} domains)
@@ -765,8 +765,8 @@ export function ModerationConsoleModal({
                     }}
                     className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       activeTab === 'branding'
-                        ? 'bg-zinc-800 text-zinc-50'
-                        : 'text-zinc-400 hover:text-zinc-100'
+                        ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
                     }`}
                   >
                     Site Branding
@@ -779,8 +779,8 @@ export function ModerationConsoleModal({
                     }}
                     className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       activeTab === 'ad'
-                        ? 'bg-zinc-800 text-zinc-50'
-                        : 'text-zinc-400 hover:text-zinc-100'
+                        ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
                     }`}
                   >
                     Ad Slot
@@ -793,8 +793,8 @@ export function ModerationConsoleModal({
                     }}
                     className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       activeTab === 'livetv'
-                        ? 'bg-zinc-800 text-zinc-50'
-                        : 'text-zinc-400 hover:text-zinc-100'
+                        ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
                     }`}
                   >
                     Live TV ({liveTvChannels.length})
@@ -807,8 +807,8 @@ export function ModerationConsoleModal({
                     }}
                     className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       activeTab === 'tvmaze'
-                        ? 'bg-zinc-800 text-zinc-50'
-                        : 'text-zinc-400 hover:text-zinc-100'
+                        ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
                     }`}
                   >
                     TVMaze Sync
@@ -821,8 +821,8 @@ export function ModerationConsoleModal({
                     }}
                     className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       activeTab === 'tmdb'
-                        ? 'bg-zinc-800 text-zinc-50'
-                        : 'text-zinc-400 hover:text-zinc-100'
+                        ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
                     }`}
                   >
                     TMDB Movies
@@ -835,7 +835,7 @@ export function ModerationConsoleModal({
           {error && (
             <div
               role="alert"
-              className="p-3 text-xs text-red-300 bg-red-950/60 border border-red-800/80"
+              className="p-3 text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/60 border border-red-300 dark:border-red-800/80"
             >
               {error}
             </div>
@@ -846,7 +846,7 @@ export function ModerationConsoleModal({
             (!isAdmin && activeTab !== 'reports')) && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-1 p-1 bg-zinc-950 border border-zinc-800">
+                <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
                   {(
                     [
                       { id: 'pending', label: `Pending (${pendingCount})` },
@@ -861,8 +861,8 @@ export function ModerationConsoleModal({
                       onClick={() => setStatusFilter(f.id)}
                       className={`px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                         statusFilter === f.id
-                          ? 'bg-zinc-800 text-zinc-50'
-                          : 'text-zinc-400 hover:text-zinc-100'
+                          ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                          : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
                       }`}
                     >
                       {f.label}
@@ -872,11 +872,11 @@ export function ModerationConsoleModal({
               </div>
 
               {filteredLinks.length === 0 ? (
-                <div className="border border-zinc-800 bg-zinc-950 p-10 text-center text-sm text-zinc-400">
+                <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-10 text-center text-sm text-zinc-600 dark:text-zinc-400">
                   No links in this verification view.
                 </div>
               ) : (
-                <div className="divide-y divide-zinc-800 border-t border-b border-zinc-800">
+                <div className="divide-y divide-zinc-200 dark:divide-zinc-800 border-t border-b border-zinc-200 dark:border-zinc-800">
                   {filteredLinks.map((lnk) => {
                     const href = isRenderableHref(lnk.url);
                     const isBusy = busyId === lnk.id;
@@ -887,8 +887,8 @@ export function ModerationConsoleModal({
                         className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 mb-1">
-                            <span className="font-semibold text-zinc-100">
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400 mb-1">
+                            <span className="font-semibold text-zinc-950 dark:text-zinc-100">
                               {lnk.mediaTitle}
                             </span>
                             {(() => {
@@ -897,7 +897,7 @@ export function ModerationConsoleModal({
                               return (
                                 <>
                                   <span aria-hidden="true">·</span>
-                                  <span className="font-mono text-zinc-300">
+                                  <span className="font-mono text-zinc-700 dark:text-zinc-300">
                                     {seTag}
                                   </span>
                                 </>
@@ -911,10 +911,10 @@ export function ModerationConsoleModal({
                             <span
                               className={
                                 lnk.verificationStatus === 'verified'
-                                  ? 'text-emerald-400 font-medium'
+                                  ? 'text-emerald-700 dark:text-emerald-400 font-medium'
                                   : lnk.verificationStatus === 'rejected'
-                                    ? 'text-red-400 font-medium'
-                                    : 'text-amber-400 font-medium'
+                                    ? 'text-red-700 dark:text-red-400 font-medium'
+                                    : 'text-amber-700 dark:text-amber-400 font-medium'
                               }
                             >
                               {lnk.verificationStatus === 'verified'
@@ -930,22 +930,22 @@ export function ModerationConsoleModal({
                               href={href}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-100 hover:text-blue-400"
+                              className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-950 dark:text-zinc-100 hover:text-blue-600 dark:hover:text-blue-400"
                             >
                               <span>{lnk.label}</span>
-                              <span className="text-xs font-mono text-zinc-400">
+                              <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
                                 ({lnk.domain})
                               </span>
-                              <ExternalLink className="w-3.5 h-3.5 text-zinc-500" />
+                              <ExternalLink className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
                             </a>
                           ) : (
-                            <span className="text-sm font-medium text-zinc-100">
+                            <span className="text-sm font-medium text-zinc-950 dark:text-zinc-100">
                               {lnk.label}
                             </span>
                           )}
 
                           {lnk.notes && (
-                            <p className="text-xs text-zinc-400 mt-1">{lnk.notes}</p>
+                            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">{lnk.notes}</p>
                           )}
                         </div>
 
@@ -982,7 +982,7 @@ export function ModerationConsoleModal({
                                   lnk.id
                                 )
                               }
-                              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-zinc-700 text-zinc-300 hover:border-red-500 hover:text-red-300 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-red-500 hover:text-red-600 dark:hover:text-red-300 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                             >
                               <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
                               Reject
@@ -999,7 +999,7 @@ export function ModerationConsoleModal({
                                   lnk.id
                                 )
                               }
-                              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-zinc-700 text-zinc-300 hover:border-zinc-400 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-500 dark:hover:border-zinc-400 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                             >
                               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                               Reset
@@ -1014,7 +1014,7 @@ export function ModerationConsoleModal({
                                 handleAction(() => onDeleteLink(lnk), lnk.id)
                               }
                               aria-label="Delete link permanently"
-                              className="w-9 h-9 flex items-center justify-center border border-red-800/80 text-red-400 hover:bg-red-950/60 disabled:opacity-50 transition-colors cursor-pointer"
+                              className="w-9 h-9 flex items-center justify-center border border-red-300 dark:border-red-800/80 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 disabled:opacity-50 transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -1031,16 +1031,16 @@ export function ModerationConsoleModal({
           {/* Tab 2: Reported Links (Moderator & Admin) */}
           {isModerator && activeTab === 'reports' && (
             <div className="space-y-4">
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 Community-flagged links awaiting review. Moderators and Admins can inspect reported URLs, dismiss resolved reports, or permanently delete offending links.
               </p>
 
               {reportedLinkGroups.length === 0 ? (
-                <div className="border border-zinc-800 bg-zinc-950 p-10 text-center text-sm text-zinc-400">
+                <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-10 text-center text-sm text-zinc-600 dark:text-zinc-400">
                   No reported links right now.
                 </div>
               ) : (
-                <div className="divide-y divide-zinc-800 border-t border-b border-zinc-800">
+                <div className="divide-y divide-zinc-200 dark:divide-zinc-800 border-t border-b border-zinc-200 dark:border-zinc-800">
                   {reportedLinkGroups.map((group) => {
                     const lnk = group.link;
                     const href = lnk ? isRenderableHref(lnk.url) : null;
@@ -1052,12 +1052,12 @@ export function ModerationConsoleModal({
                           <div className="min-w-0 flex-1">
                             {lnk ? (
                               <>
-                                <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 mb-1">
-                                  <span className="px-2 py-0.5 font-mono text-[11px] bg-amber-950/70 border border-amber-800/80 text-amber-300">
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400 mb-1">
+                                  <span className="px-2 py-0.5 font-mono text-[11px] bg-amber-50 dark:bg-amber-950/70 border border-amber-300 dark:border-amber-800/80 text-amber-800 dark:text-amber-300">
                                     {group.reports.length}{' '}
                                     {group.reports.length === 1 ? 'report' : 'reports'}
                                   </span>
-                                  <span className="font-semibold text-zinc-100">
+                                  <span className="font-semibold text-zinc-950 dark:text-zinc-100">
                                     {lnk.mediaTitle}
                                   </span>
                                   {(() => {
@@ -1066,7 +1066,7 @@ export function ModerationConsoleModal({
                                     return (
                                       <>
                                         <span aria-hidden="true">·</span>
-                                        <span className="font-mono text-zinc-300">
+                                        <span className="font-mono text-zinc-700 dark:text-zinc-300">
                                           {seTag}
                                         </span>
                                       </>
@@ -1083,22 +1083,22 @@ export function ModerationConsoleModal({
                                     href={href}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-100 hover:text-blue-400"
+                                    className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-950 dark:text-zinc-100 hover:text-blue-600 dark:hover:text-blue-400"
                                   >
                                     <span>{lnk.label}</span>
-                                    <span className="text-xs font-mono text-zinc-400">
+                                    <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
                                       ({lnk.domain})
                                     </span>
-                                    <ExternalLink className="w-3.5 h-3.5 text-zinc-500" />
+                                    <ExternalLink className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
                                   </a>
                                 ) : (
-                                  <span className="text-sm font-medium text-zinc-100">
+                                  <span className="text-sm font-medium text-zinc-950 dark:text-zinc-100">
                                     {lnk.label}
                                   </span>
                                 )}
                               </>
                             ) : (
-                              <p className="text-xs font-mono text-zinc-400">
+                              <p className="text-xs font-mono text-zinc-600 dark:text-zinc-400">
                                 Reported link ID: {group.linkId} (link no longer in catalog)
                               </p>
                             )}
@@ -1114,7 +1114,7 @@ export function ModerationConsoleModal({
                                   group.linkId
                                 )
                               }
-                              className="px-3 py-2 text-xs font-medium border border-zinc-700 text-zinc-300 hover:border-zinc-400 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                              className="px-3 py-2 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-500 dark:hover:border-zinc-400 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                             >
                               Dismiss Reports
                             </button>
@@ -1138,14 +1138,14 @@ export function ModerationConsoleModal({
                           </div>
                         </div>
 
-                        <div className="bg-zinc-950 border border-zinc-800 divide-y divide-zinc-800/80">
+                        <div className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800/80">
                           {group.reports.map((rpt) => (
                             <div
                               key={rpt.id}
                               className="px-3.5 py-2.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                             >
                               <div className="space-y-0.5 min-w-0">
-                                <p className="text-zinc-200 font-medium">
+                                <p className="text-zinc-800 dark:text-zinc-200 font-medium">
                                   {REPORT_REASON_LABELS[rpt.reason as ReportReason] ??
                                     rpt.reason}
                                   <span className="text-zinc-500 font-normal ml-2">
@@ -1156,7 +1156,7 @@ export function ModerationConsoleModal({
                                   </span>
                                 </p>
                                 {rpt.details && (
-                                  <p className="text-zinc-400 break-words">
+                                  <p className="text-zinc-600 dark:text-zinc-400 break-words">
                                     &ldquo;{rpt.details}&rdquo;
                                   </p>
                                 )}
@@ -1180,16 +1180,16 @@ export function ModerationConsoleModal({
           {/* Tab 3: Member Tiers (Admin Only) */}
           {isAdmin && activeTab === 'members' && (
             <div className="space-y-4">
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 Assign tiers to registered handles. Submitters queue links as pending; Approved Submitters have links automatically accepted; Moderators can verify or reject links; Admins have full rights.
               </p>
 
               {members.length === 0 ? (
-                <div className="border border-zinc-800 bg-zinc-950 p-8 text-center text-sm text-zinc-400">
+                <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-8 text-center text-sm text-zinc-600 dark:text-zinc-400">
                   No registered members found yet. Members appear here as soon as they create a handle.
                 </div>
               ) : (
-                <div className="divide-y divide-zinc-800 border-t border-b border-zinc-800">
+                <div className="divide-y divide-zinc-200 dark:divide-zinc-800 border-t border-b border-zinc-200 dark:border-zinc-800">
                   {members.map((member) => {
                     const isSelf = member.uid === currentUserId;
                     const isBusy = busyId === member.uid;
@@ -1199,7 +1199,7 @@ export function ModerationConsoleModal({
                         className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                       >
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-zinc-100 truncate">
+                          <p className="text-sm font-semibold text-zinc-950 dark:text-zinc-100 truncate">
                             @{member.handle}
                             {isSelf ? ' (You)' : ''}
                           </p>
@@ -1229,7 +1229,7 @@ export function ModerationConsoleModal({
                                 member.uid
                               )
                             }
-                            className="px-3 py-2 text-xs font-medium bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500 disabled:opacity-60"
+                            className="px-3 py-2 text-xs font-medium bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500 disabled:opacity-60"
                           >
                             <option value="submitter">Submitter (Pending review)</option>
                             <option value="approved_submitter">Approved Submitter (Auto-verified)</option>
@@ -1250,7 +1250,7 @@ export function ModerationConsoleModal({
             <form onSubmit={handlePolicySubmit} className="space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                     Max Links Per Approved Domain (1–{FIELD_LIMITS.maxTitleCap})
                   </label>
                   <input
@@ -1260,15 +1260,15 @@ export function ModerationConsoleModal({
                     required
                     value={draftMaxTitle}
                     onChange={(e) => setDraftMaxTitle(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                    className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
                   />
-                  <p className="text-xs text-zinc-400 mt-1">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
                     Maximum links allowed from each approved domain per movie or TV episode slot.
                   </p>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                     Max Links Per Non-Admin Member (1–{FIELD_LIMITS.maxUserCap})
                   </label>
                   <input
@@ -1278,9 +1278,9 @@ export function ModerationConsoleModal({
                     required
                     value={draftMaxUser}
                     onChange={(e) => setDraftMaxUser(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-zinc-950 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                    className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
                   />
-                  <p className="text-xs text-zinc-400 mt-1">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
                     Total active links each non-admin member may contribute.
                   </p>
                 </div>
@@ -1288,10 +1288,10 @@ export function ModerationConsoleModal({
 
               <div className="space-y-3">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
                     Approved Submission Domains &amp; Host Display Order ({draftDomains.length} / {FIELD_LIMITS.maxDomainsCount})
                   </label>
-                  <p className="text-xs text-zinc-400 mt-1">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
                     Submitted links are grouped by host in this priority order (#1 appears first). Use the arrows to reorder hosts, then click Save Link Policy.
                   </p>
                 </div>
@@ -1308,19 +1308,19 @@ export function ModerationConsoleModal({
                         handleAddDomain();
                       }
                     }}
-                    className="flex-1 px-3 py-2 text-sm font-mono bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                    className="flex-1 px-3 py-2 text-sm font-mono bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                   />
                   <button
                     type="button"
                     onClick={handleAddDomain}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-zinc-100 text-zinc-950 hover:bg-white cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-white cursor-pointer whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                     Add Domain
                   </button>
                 </div>
 
-                <div className="border border-zinc-800 bg-zinc-950 divide-y divide-zinc-800 max-h-64 overflow-y-auto">
+                <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 divide-y divide-zinc-200 dark:divide-zinc-800 max-h-64 overflow-y-auto">
                   {draftDomains.map((dom, idx) => (
                     <div
                       key={dom}
@@ -1331,7 +1331,7 @@ export function ModerationConsoleModal({
                           #{idx + 1}
                         </span>
                         <DomainFavicon domain={dom} size="sm" />
-                        <span className="font-mono text-zinc-200 truncate">{dom}</span>
+                        <span className="font-mono text-zinc-800 dark:text-zinc-200 truncate">{dom}</span>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <button
@@ -1340,7 +1340,7 @@ export function ModerationConsoleModal({
                           onClick={() => handleMoveDomain(idx, -1)}
                           aria-label={`Move ${dom} up`}
                           title="Move up"
-                          className="w-7 h-7 flex items-center justify-center border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                          className="w-7 h-7 flex items-center justify-center border border-zinc-300 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:border-zinc-500 dark:hover:border-zinc-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
                         </button>
@@ -1350,7 +1350,7 @@ export function ModerationConsoleModal({
                           onClick={() => handleMoveDomain(idx, 1)}
                           aria-label={`Move ${dom} down`}
                           title="Move down"
-                          className="w-7 h-7 flex items-center justify-center border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                          className="w-7 h-7 flex items-center justify-center border border-zinc-300 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:border-zinc-500 dark:hover:border-zinc-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
                         </button>
@@ -1358,7 +1358,7 @@ export function ModerationConsoleModal({
                           type="button"
                           onClick={() => handleRemoveDomain(dom)}
                           aria-label={`Remove ${dom}`}
-                          className="text-zinc-400 hover:text-red-400 cursor-pointer px-2 py-1 ml-1"
+                          className="text-zinc-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer px-2 py-1 ml-1"
                         >
                           Remove
                         </button>
@@ -1368,7 +1368,7 @@ export function ModerationConsoleModal({
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-800">
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-200 dark:border-zinc-800">
                 <button
                   type="submit"
                   disabled={savingPolicy}
@@ -1383,13 +1383,13 @@ export function ModerationConsoleModal({
           {/* Tab: Site Branding & Index Copy (Admin Only) */}
           {isAdmin && activeTab === 'branding' && (
             <form onSubmit={handleBrandingSubmit} className="space-y-5">
-              <p className="text-xs text-zinc-400 leading-relaxed">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
                 Customize your site name, main index headline and intro text, and footer copy without editing source files. Changes appear immediately across the header, hero banner, browser tab, and footer.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                     Site Title (Header, Footer &amp; Browser Tab) *
                   </label>
                   <input
@@ -1399,12 +1399,12 @@ export function ModerationConsoleModal({
                     placeholder="CineArchive"
                     value={draftSiteTitle}
                     onChange={(e) => setDraftSiteTitle(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                    className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                     Index Eyebrow Label (Optional)
                   </label>
                   <input
@@ -1413,14 +1413,14 @@ export function ModerationConsoleModal({
                     placeholder="Film & Television Screening Index"
                     value={draftHeroEyebrow}
                     onChange={(e) => setDraftHeroEyebrow(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                    className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                   />
                 </div>
               </div>
 
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                  <label className="block text-xs font-medium text-zinc-300">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
                     Site Logo / Header Icon URL (Optional)
                   </label>
                   <div className="flex items-center gap-2">
@@ -1429,7 +1429,7 @@ export function ModerationConsoleModal({
                       onClick={() =>
                         setDraftSiteLogoUrl(DEFAULT_SITE_BRANDING.siteLogoUrl)
                       }
-                      className="text-[11px] font-medium text-blue-400 hover:text-blue-300 cursor-pointer"
+                      className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 cursor-pointer"
                     >
                       Use Default
                     </button>
@@ -1437,7 +1437,7 @@ export function ModerationConsoleModal({
                       <button
                         type="button"
                         onClick={() => setDraftSiteLogoUrl('')}
-                        className="text-[11px] font-medium text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                        className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer"
                       >
                         Clear
                       </button>
@@ -1445,7 +1445,7 @@ export function ModerationConsoleModal({
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 border border-zinc-700 bg-zinc-950 flex items-center justify-center shrink-0 overflow-hidden">
+                  <div className="w-9 h-9 border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-950 flex items-center justify-center shrink-0 overflow-hidden">
                     {isRenderableLogoSrc(draftSiteLogoUrl) ? (
                       <img
                         src={isRenderableLogoSrc(draftSiteLogoUrl) as string}
@@ -1464,7 +1464,7 @@ export function ModerationConsoleModal({
                     placeholder="https://example.com/logo.png or /src/assets/images/site_logo.jpg"
                     value={draftSiteLogoUrl}
                     onChange={(e) => setDraftSiteLogoUrl(e.target.value)}
-                    className="flex-1 min-w-0 px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500 font-mono text-xs"
+                    className="flex-1 min-w-0 px-3 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500 font-mono text-xs"
                   />
                 </div>
                 <p className="text-[11px] text-zinc-500 mt-1">
@@ -1473,7 +1473,7 @@ export function ModerationConsoleModal({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Main Index Headline *
                 </label>
                 <input
@@ -1483,12 +1483,12 @@ export function ModerationConsoleModal({
                   placeholder="Cinema and television, linked by viewers."
                   value={draftHeroHeadline}
                   onChange={(e) => setDraftHeroHeadline(e.target.value)}
-                  className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Main Index Description Text
                 </label>
                 <textarea
@@ -1497,7 +1497,7 @@ export function ModerationConsoleModal({
                   placeholder="Describe your site and community links..."
                   value={draftHeroDescription}
                   onChange={(e) => setDraftHeroDescription(e.target.value)}
-                  className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                 />
                 <p className="text-[11px] text-zinc-500 mt-1">
                   {draftHeroDescription.length} / 500 characters
@@ -1505,7 +1505,7 @@ export function ModerationConsoleModal({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Footer Text
                 </label>
                 <input
@@ -1514,19 +1514,19 @@ export function ModerationConsoleModal({
                   placeholder="Catalog powered by TMDB & TVMaze APIs"
                   value={draftFooterText}
                   onChange={(e) => setDraftFooterText(e.target.value)}
-                  className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                 />
                 <p className="text-[11px] text-zinc-500 mt-1">
                   Displayed next to your Site Title at the bottom of every page.
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-zinc-800">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-zinc-200 dark:border-zinc-800">
                 <button
                   type="button"
                   disabled={savingBranding}
                   onClick={handleResetBrandingDraft}
-                  className="px-4 py-2.5 text-xs font-medium border border-zinc-700 text-zinc-300 hover:border-zinc-400 disabled:opacity-50 transition-colors cursor-pointer"
+                  className="px-4 py-2.5 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-500 dark:hover:border-zinc-400 disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   Reset to Defaults
                 </button>
@@ -1544,7 +1544,7 @@ export function ModerationConsoleModal({
           {/* Tab 4: Ad Slots (Admin Only) */}
           {isAdmin && activeTab === 'ad' && (
             <form onSubmit={handleAdSubmit} className="space-y-5">
-              <div className="flex flex-wrap items-center gap-1 p-1 bg-zinc-950 border border-zinc-800 w-fit">
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 w-fit">
                 <button
                   type="button"
                   onClick={() => {
@@ -1553,8 +1553,8 @@ export function ModerationConsoleModal({
                   }}
                   className={`px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                     selectedAdSlot === 'hero_top_right'
-                      ? 'bg-zinc-800 text-zinc-50'
-                      : 'text-zinc-400 hover:text-zinc-100'
+                      ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                   }`}
                 >
                   Hero Banner (Top-Right)
@@ -1567,8 +1567,8 @@ export function ModerationConsoleModal({
                   }}
                   className={`px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                     selectedAdSlot === 'livetv_728x90'
-                      ? 'bg-zinc-800 text-zinc-50'
-                      : 'text-zinc-400 hover:text-zinc-100'
+                      ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                   }`}
                 >
                   Live TV Ad (728×90)
@@ -1581,15 +1581,15 @@ export function ModerationConsoleModal({
                   }}
                   className={`px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                     selectedAdSlot === 'modal_320x100'
-                      ? 'bg-zinc-800 text-zinc-50'
-                      : 'text-zinc-400 hover:text-zinc-100'
+                      ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                   }`}
                 >
                   Title Detail Ad (500×100)
                 </button>
               </div>
 
-              <p className="text-xs text-zinc-400 leading-relaxed">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
                 {selectedAdSlot === 'modal_320x100'
                   ? 'Configure the 500×100 advertisement space inside each movie/series detail modal. Add a 500×100 banner image URL, optional click-through destination URL, or compact sponsor copy.'
                   : selectedAdSlot === 'livetv_728x90'
@@ -1599,7 +1599,7 @@ export function ModerationConsoleModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                     Banner Image URL (Optional)
                   </label>
                   <input
@@ -1614,7 +1614,7 @@ export function ModerationConsoleModal({
                     maxLength={600}
                     value={draftAdImageUrl}
                     onChange={(e) => setDraftAdImageUrl(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                    className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                   />
                   <p className="text-[11px] text-zinc-500 mt-1">
                     {selectedAdSlot === 'modal_320x100'
@@ -1626,7 +1626,7 @@ export function ModerationConsoleModal({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                     Click-Through Destination URL (Optional)
                   </label>
                   <input
@@ -1635,7 +1635,7 @@ export function ModerationConsoleModal({
                     maxLength={800}
                     value={draftAdTargetUrl}
                     onChange={(e) => setDraftAdTargetUrl(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                    className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                   />
                   <p className="text-[11px] text-zinc-500 mt-1">
                     Opens in a new tab with rel=&quot;noopener noreferrer sponsored&quot;.
@@ -1645,7 +1645,7 @@ export function ModerationConsoleModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                     Headline / Sponsor Name (Optional)
                   </label>
                   <input
@@ -1654,12 +1654,12 @@ export function ModerationConsoleModal({
                     maxLength={120}
                     value={draftAdTitle}
                     onChange={(e) => setDraftAdTitle(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                    className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                     Button / CTA Label (Optional)
                   </label>
                   <input
@@ -1668,13 +1668,13 @@ export function ModerationConsoleModal({
                     maxLength={40}
                     value={draftAdCtaLabel}
                     onChange={(e) => setDraftAdCtaLabel(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                    className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Sponsor Description / Tagline (Optional)
                 </label>
                 <textarea
@@ -1683,16 +1683,16 @@ export function ModerationConsoleModal({
                   maxLength={240}
                   value={draftAdSubtitle}
                   onChange={(e) => setDraftAdSubtitle(e.target.value)}
-                  className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                 />
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-zinc-800">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-zinc-200 dark:border-zinc-800">
                 <button
                   type="button"
                   disabled={savingAd}
                   onClick={handleClearAd}
-                  className="px-4 py-2.5 text-xs font-medium border border-zinc-700 text-zinc-300 hover:border-red-500 hover:text-red-300 disabled:opacity-50 transition-colors cursor-pointer"
+                  className="px-4 py-2.5 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-red-500 hover:text-red-600 dark:hover:text-red-300 disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   Clear Ad Slot
                 </button>
@@ -1710,31 +1710,31 @@ export function ModerationConsoleModal({
           {/* Tab 5: TVMaze Sync & URL Import (Admin Only) */}
           {isAdmin && activeTab === 'tvmaze' && (
             <div className="space-y-6">
-              <div className="border border-zinc-800 bg-zinc-950 p-4 space-y-4">
+              <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-4 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <h3 className="text-sm font-semibold text-zinc-100">
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                       Local TVMaze Show Database (SQLite)
                     </h3>
-                    <p className="text-xs text-zinc-400 mt-1 leading-relaxed max-w-xl">
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed max-w-xl">
                       Sync TVMaze&apos;s paginated show index directly into your Pi&apos;s SQLite database so every show is instantly browsable and searchable without rate limits or waiting.
                     </p>
                   </div>
                   <div className="text-right font-mono">
-                    <p className="text-lg font-semibold text-zinc-50 tabular-nums">
+                    <p className="text-lg font-semibold text-zinc-900 dark:text-zinc-50 tabular-nums">
                       {tvMazeStatus
                         ? tvMazeStatus.totalSyncedShows.toLocaleString()
                         : '—'}
                     </p>
-                    <p className="text-[11px] text-zinc-400">shows stored</p>
+                    <p className="text-[11px] text-zinc-600 dark:text-zinc-400">shows stored</p>
                   </div>
                 </div>
 
                 {tvMazeStatus && (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-zinc-800 text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-zinc-200 dark:border-zinc-800 text-xs">
                     <div>
                       <p className="text-zinc-500">Status</p>
-                      <p className="font-mono text-zinc-200 mt-0.5">
+                      <p className="font-mono text-zinc-800 dark:text-zinc-200 mt-0.5">
                         {tvMazeStatus.syncing
                           ? `Syncing page ${tvMazeStatus.currentPage ?? tvMazeStatus.nextPage}...`
                           : tvMazeStatus.completed
@@ -1744,19 +1744,19 @@ export function ModerationConsoleModal({
                     </div>
                     <div>
                       <p className="text-zinc-500">Next Page</p>
-                      <p className="font-mono text-zinc-200 mt-0.5 tabular-nums">
+                      <p className="font-mono text-zinc-800 dark:text-zinc-200 mt-0.5 tabular-nums">
                         Page {tvMazeStatus.nextPage}
                       </p>
                     </div>
                     <div>
                       <p className="text-zinc-500">This Run</p>
-                      <p className="font-mono text-zinc-200 mt-0.5 tabular-nums">
+                      <p className="font-mono text-zinc-800 dark:text-zinc-200 mt-0.5 tabular-nums">
                         +{tvMazeStatus.showsAddedThisRun.toLocaleString()} ({tvMazeStatus.pagesProcessedThisRun} pages)
                       </p>
                     </div>
                     <div>
                       <p className="text-zinc-500">Last Sync</p>
-                      <p className="font-mono text-zinc-200 mt-0.5">
+                      <p className="font-mono text-zinc-800 dark:text-zinc-200 mt-0.5">
                         {tvMazeStatus.lastSyncedAt > 0
                           ? new Date(tvMazeStatus.lastSyncedAt).toLocaleTimeString()
                           : 'Never'}
@@ -1766,7 +1766,7 @@ export function ModerationConsoleModal({
                 )}
 
                 {tvMazeStatus?.lastError && (
-                  <p className="text-xs text-red-300 bg-red-950/50 border border-red-900 p-2.5">
+                  <p className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 p-2.5">
                     {tvMazeStatus.lastError}
                   </p>
                 )}
@@ -1837,7 +1837,7 @@ export function ModerationConsoleModal({
                             setTvMazeBusy(false);
                           }
                         }}
-                        className="px-4 py-2 text-xs font-medium bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-zinc-400 disabled:opacity-50 cursor-pointer"
+                        className="px-4 py-2 text-xs font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-400 disabled:opacity-50 cursor-pointer"
                       >
                         Sync Next 20 Pages (~5,000 shows)
                       </button>
@@ -1862,7 +1862,7 @@ export function ModerationConsoleModal({
                             setTvMazeBusy(false);
                           }
                         }}
-                        className="px-3 py-2 text-xs font-medium border border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-600 disabled:opacity-50 cursor-pointer"
+                        className="px-3 py-2 text-xs font-medium border border-zinc-300 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-600 disabled:opacity-50 cursor-pointer"
                       >
                         Restart from Page 0
                       </button>
@@ -1871,18 +1871,18 @@ export function ModerationConsoleModal({
                 </div>
               </div>
 
-              <div className="border border-zinc-800 bg-zinc-950 p-4 space-y-3">
+              <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-4 space-y-3">
                 <div>
-                  <label className="block text-sm font-semibold text-zinc-100">
+                  <label className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                     Batch Import TVMaze Show or Page URLs
                   </label>
-                  <p className="text-xs text-zinc-400 mt-1">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
                     Paste one or more TVMaze show URLs (e.g.{' '}
-                    <span className="font-mono text-zinc-300">
+                    <span className="font-mono text-zinc-800 dark:text-zinc-300">
                       https://www.tvmaze.com/shows/82/game-of-thrones
                     </span>
                     ), API page URLs (
-                    <span className="font-mono text-zinc-300">
+                    <span className="font-mono text-zinc-800 dark:text-zinc-300">
                       https://api.tvmaze.com/shows?page=5
                     </span>
                     ), or numeric show IDs separated by new lines.
@@ -1894,11 +1894,11 @@ export function ModerationConsoleModal({
                   value={tvMazeUrlsInput}
                   onChange={(e) => setTvMazeUrlsInput(e.target.value)}
                   placeholder={`https://www.tvmaze.com/shows/82/game-of-thrones\nhttps://www.tvmaze.com/shows/169/breaking-bad\nhttps://api.tvmaze.com/shows?page=2`}
-                  className="w-full px-3 py-2.5 text-xs font-mono bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 text-xs font-mono bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                 />
 
                 {tvMazeNote && (
-                  <p className="text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-800/70 p-2.5">
+                  <p className="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 p-2.5">
                     {tvMazeNote}
                   </p>
                 )}
@@ -1938,42 +1938,42 @@ export function ModerationConsoleModal({
           {/* Tab 7: TMDB Movie Database Sync & Batch URL Import */}
           {isAdmin && activeTab === 'tmdb' && (
             <div className="space-y-6">
-              <div className="border border-zinc-800 bg-zinc-950 p-4 space-y-4">
+              <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-4 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <h3 className="text-sm font-semibold text-zinc-100">
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                       TMDB Full Movie Database Sync
                     </h3>
-                    <p className="text-xs text-zinc-400 mt-1 max-w-xl leading-relaxed">
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 max-w-xl leading-relaxed">
                       Sync movies from The Movie Database (TMDB) directly into your local SQLite database so every film is browsable and searchable even without links yet. Use Popular Sync (top 10,000 films) or Year-by-Year Sync (2026 down to 1900) for the full archive.
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="font-mono text-2xl font-semibold text-zinc-50 tabular-nums">
+                    <p className="font-mono text-2xl font-semibold text-zinc-900 dark:text-zinc-50 tabular-nums">
                       {tmdbStatus
                         ? tmdbStatus.totalSyncedMovies.toLocaleString()
                         : '—'}
                     </p>
-                    <p className="text-[11px] text-zinc-400">movies stored</p>
+                    <p className="text-[11px] text-zinc-600 dark:text-zinc-400">movies stored</p>
                   </div>
                 </div>
 
                 {tmdbStatus && !tmdbStatus.tmdbConfigured && (
-                  <div className="p-3.5 text-xs text-amber-200 bg-amber-950/40 border border-amber-800/70 space-y-1.5">
-                    <p className="font-semibold text-amber-100">
+                  <div className="p-3.5 text-xs text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 space-y-1.5">
+                    <p className="font-semibold text-amber-900 dark:text-amber-100">
                       TMDB API Key Required in Server Environment
                     </p>
-                    <p className="leading-relaxed text-amber-200/90">
-                      Add <span className="font-mono text-amber-100">TMDB_API_KEY=your_key_here</span> to your <span className="font-mono text-amber-100">.env</span> file on the Raspberry Pi (or AI Studio Secrets) and restart the server (<span className="font-mono text-amber-100">sudo systemctl restart cinearchive</span>) to enable TMDB movie syncing.
+                    <p className="leading-relaxed text-amber-800/90 dark:text-amber-200/90">
+                      Add <span className="font-mono text-amber-900 dark:text-amber-100">TMDB_API_KEY=your_key_here</span> to your <span className="font-mono text-amber-900 dark:text-amber-100">.env</span> file on the Raspberry Pi (or AI Studio Secrets) and restart the server (<span className="font-mono text-amber-900 dark:text-amber-100">sudo systemctl restart cinearchive</span>) to enable TMDB movie syncing.
                     </p>
                   </div>
                 )}
 
                 {tmdbStatus && (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-zinc-800 text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-zinc-200 dark:border-zinc-800 text-xs">
                     <div>
                       <p className="text-zinc-500">Status</p>
-                      <p className="font-mono text-zinc-200 mt-0.5">
+                      <p className="font-mono text-zinc-800 dark:text-zinc-200 mt-0.5">
                         {tmdbStatus.syncing
                           ? tmdbStatus.activeYear
                             ? `Syncing ${tmdbStatus.activeYear} (p.${tmdbStatus.activePage ?? 1})`
@@ -1985,7 +1985,7 @@ export function ModerationConsoleModal({
                     </div>
                     <div>
                       <p className="text-zinc-500">Mode / Position</p>
-                      <p className="font-mono text-zinc-200 mt-0.5 tabular-nums">
+                      <p className="font-mono text-zinc-800 dark:text-zinc-200 mt-0.5 tabular-nums">
                         {tmdbStatus.mode === 'year'
                           ? `${tmdbStatus.currentYear} · p.${tmdbStatus.nextPage}`
                           : `Popular · p.${tmdbStatus.nextPage}`}
@@ -1993,13 +1993,13 @@ export function ModerationConsoleModal({
                     </div>
                     <div>
                       <p className="text-zinc-500">This Run</p>
-                      <p className="font-mono text-zinc-200 mt-0.5 tabular-nums">
+                      <p className="font-mono text-zinc-800 dark:text-zinc-200 mt-0.5 tabular-nums">
                         +{tmdbStatus.moviesAddedThisRun.toLocaleString()} ({tmdbStatus.pagesProcessedThisRun} pages)
                       </p>
                     </div>
                     <div>
                       <p className="text-zinc-500">Last Sync</p>
-                      <p className="font-mono text-zinc-200 mt-0.5">
+                      <p className="font-mono text-zinc-800 dark:text-zinc-200 mt-0.5">
                         {tmdbStatus.lastSyncedAt > 0
                           ? new Date(tmdbStatus.lastSyncedAt).toLocaleTimeString()
                           : 'Never'}
@@ -2009,7 +2009,7 @@ export function ModerationConsoleModal({
                 )}
 
                 {tmdbStatus?.lastError && (
-                  <p className="text-xs text-red-300 bg-red-950/50 border border-red-900 p-2.5">
+                  <p className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 p-2.5">
                     {tmdbStatus.lastError}
                   </p>
                 )}
@@ -2085,7 +2085,7 @@ export function ModerationConsoleModal({
                             setTmdbBusy(false);
                           }
                         }}
-                        className="px-4 py-2 text-xs font-medium bg-zinc-900 border border-zinc-700 text-zinc-100 hover:border-zinc-400 disabled:opacity-50 cursor-pointer"
+                        className="px-4 py-2 text-xs font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 hover:border-zinc-500 dark:hover:border-zinc-400 disabled:opacity-50 cursor-pointer"
                       >
                         Sync All Movies by Year (2026 → 1900)
                       </button>
@@ -2111,7 +2111,7 @@ export function ModerationConsoleModal({
                             setTmdbBusy(false);
                           }
                         }}
-                        className="px-4 py-2 text-xs font-medium bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-zinc-400 disabled:opacity-50 cursor-pointer"
+                        className="px-4 py-2 text-xs font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-400 disabled:opacity-50 cursor-pointer"
                       >
                         Sync Next 50 Pages (~1,000)
                       </button>
@@ -2137,7 +2137,7 @@ export function ModerationConsoleModal({
                             setTmdbBusy(false);
                           }
                         }}
-                        className="px-3 py-2 text-xs font-medium border border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-600 disabled:opacity-50 cursor-pointer"
+                        className="px-3 py-2 text-xs font-medium border border-zinc-300 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-600 disabled:opacity-50 cursor-pointer"
                       >
                         Restart
                       </button>
@@ -2146,14 +2146,14 @@ export function ModerationConsoleModal({
                 </div>
               </div>
 
-              <div className="border border-zinc-800 bg-zinc-950 p-4 space-y-3">
+              <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-4 space-y-3">
                 <div>
-                  <label className="block text-sm font-semibold text-zinc-100">
+                  <label className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                     Batch Import TMDB Movie URLs or IDs
                   </label>
-                  <p className="text-xs text-zinc-400 mt-1">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
                     Paste one or more TMDB movie URLs (e.g.{' '}
-                    <span className="font-mono text-zinc-300">
+                    <span className="font-mono text-zinc-800 dark:text-zinc-300">
                       https://www.themoviedb.org/movie/550-fight-club
                     </span>
                     ) or numeric TMDB movie IDs separated by new lines.
@@ -2165,11 +2165,11 @@ export function ModerationConsoleModal({
                   value={tmdbUrlsInput}
                   onChange={(e) => setTmdbUrlsInput(e.target.value)}
                   placeholder={`https://www.themoviedb.org/movie/550-fight-club\nhttps://www.themoviedb.org/movie/27205-inception\n157336`}
-                  className="w-full px-3 py-2.5 text-xs font-mono bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 text-xs font-mono bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                 />
 
                 {tmdbNote && (
-                  <p className="text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-800/70 p-2.5">
+                  <p className="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 p-2.5">
                     {tmdbNote}
                   </p>
                 )}
@@ -2214,13 +2214,13 @@ export function ModerationConsoleModal({
           {/* Tab: Live TV Streams (Admin Only) */}
           {isAdmin && activeTab === 'livetv' && (
             <div className="space-y-6">
-              <p className="text-xs text-zinc-400 leading-relaxed">
-                Add <span className="font-mono text-zinc-200">.m3u8</span> (HLS) or{' '}
-                <span className="font-mono text-zinc-200">.ts</span> (MPEG-TS) live stream URLs to display in the public 3×3 <strong>Live TV</strong> grid. Note that streams must allow browser playback (HTTPS/CORS) from your domain.
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                Add <span className="font-mono text-zinc-800 dark:text-zinc-200">.m3u8</span> (HLS) or{' '}
+                <span className="font-mono text-zinc-800 dark:text-zinc-200">.ts</span> (MPEG-TS) live stream URLs to display in the public 3×3 <strong>Live TV</strong> grid. Note that streams must allow browser playback (HTTPS/CORS) from your domain.
               </p>
 
               {liveTvNote && (
-                <p className="text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-800/70 p-2.5">
+                <p className="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 p-2.5">
                   {liveTvNote}
                 </p>
               )}
@@ -2228,17 +2228,17 @@ export function ModerationConsoleModal({
               {/* Add / Edit Single Channel Form */}
               <form
                 onSubmit={handleLiveTvSubmit}
-                className="border border-zinc-800 bg-zinc-950 p-4 space-y-4"
+                className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-4 space-y-4"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-zinc-100">
+                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                     {editingLiveTvId ? 'Edit Live TV Channel' : 'Add Live TV Stream'}
                   </h3>
                   {editingLiveTvId && (
                     <button
                       type="button"
                       onClick={resetLiveTvForm}
-                      className="text-xs text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                      className="text-xs text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer"
                     >
                       Cancel Edit
                     </button>
@@ -2247,7 +2247,7 @@ export function ModerationConsoleModal({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                       Channel Name *
                     </label>
                     <input
@@ -2257,12 +2257,12 @@ export function ModerationConsoleModal({
                       placeholder="e.g., NASA TV Public"
                       value={draftLiveName}
                       onChange={(e) => setDraftLiveName(e.target.value)}
-                      className="w-full px-3 py-2 text-sm bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                      className="w-full px-3 py-2 text-sm bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                       Category
                     </label>
                     <input
@@ -2271,13 +2271,13 @@ export function ModerationConsoleModal({
                       placeholder="General, News, Sports, Cinema..."
                       value={draftLiveCategory}
                       onChange={(e) => setDraftLiveCategory(e.target.value)}
-                      className="w-full px-3 py-2 text-sm bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                      className="w-full px-3 py-2 text-sm bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                     Stream URL (.m3u8 or .ts) *
                   </label>
                   <input
@@ -2287,13 +2287,13 @@ export function ModerationConsoleModal({
                     placeholder="https://example.com/live/stream.m3u8 or https://example.com:8080/live/channel.ts"
                     value={draftLiveUrl}
                     onChange={(e) => setDraftLiveUrl(e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-mono bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                    className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                       Stream Format
                     </label>
                     <select
@@ -2301,7 +2301,7 @@ export function ModerationConsoleModal({
                       onChange={(e) =>
                         setDraftLiveFormat(e.target.value as LiveStreamFormat)
                       }
-                      className="w-full px-3 py-2 text-sm bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                      className="w-full px-3 py-2 text-sm bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
                     >
                       <option value="auto">Auto-detect (.m3u8 / .ts)</option>
                       <option value="hls">HLS (.m3u8)</option>
@@ -2310,7 +2310,7 @@ export function ModerationConsoleModal({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                       Channel Logo URL (Optional)
                     </label>
                     <input
@@ -2319,12 +2319,12 @@ export function ModerationConsoleModal({
                       placeholder="https://example.com/logo.png"
                       value={draftLiveLogoUrl}
                       onChange={(e) => setDraftLiveLogoUrl(e.target.value)}
-                      className="w-full px-3 py-2 text-xs font-mono bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                      className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                       Sort Order
                     </label>
                     <input
@@ -2333,7 +2333,7 @@ export function ModerationConsoleModal({
                       max={99999}
                       value={draftLiveOrder}
                       onChange={(e) => setDraftLiveOrder(e.target.value)}
-                      className="w-full px-3 py-2 text-sm font-mono bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-blue-500"
+                      className="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
                     />
                   </div>
                 </div>
@@ -2355,14 +2355,14 @@ export function ModerationConsoleModal({
               </form>
 
               {/* Batch Import (.m3u8 / .ts / M3U snippets) */}
-              <div className="border border-zinc-800 bg-zinc-950 p-4 space-y-3">
+              <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-semibold text-zinc-100">
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                       Batch Import Stream URLs or M3U Snippets
                     </h3>
-                    <p className="text-xs text-zinc-400 mt-0.5">
-                      Paste one URL per line, <span className="font-mono text-zinc-300">Channel Name | https://.../stream.m3u8</span>, or <span className="font-mono text-zinc-300">#EXTINF</span> M3U entries.
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
+                      Paste one URL per line, <span className="font-mono text-zinc-800 dark:text-zinc-300">Channel Name | https://.../stream.m3u8</span>, or <span className="font-mono text-zinc-800 dark:text-zinc-300">#EXTINF</span> M3U entries.
                     </p>
                   </div>
                   <input
@@ -2372,7 +2372,7 @@ export function ModerationConsoleModal({
                     value={bulkLiveCategory}
                     onChange={(e) => setBulkLiveCategory(e.target.value)}
                     aria-label="Default category for batch import"
-                    className="px-2.5 py-1.5 text-xs bg-zinc-900 border border-zinc-700 text-zinc-100 w-36 focus:outline-none focus:border-blue-500"
+                    className="px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 w-36 focus:outline-none focus:border-blue-500"
                   />
                 </div>
 
@@ -2381,7 +2381,7 @@ export function ModerationConsoleModal({
                   value={bulkLiveInput}
                   onChange={(e) => setBulkLiveInput(e.target.value)}
                   placeholder={`News 24 | https://example.com/live/news.m3u8\nSports Feed | https://example.com/live/sports.ts`}
-                  className="w-full px-3 py-2 text-xs font-mono bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                 />
 
                 <div className="flex justify-end">
@@ -2389,7 +2389,7 @@ export function ModerationConsoleModal({
                     type="button"
                     disabled={liveTvBusy || !bulkLiveInput.trim()}
                     onClick={handleLiveTvBulkImport}
-                    className="px-4 py-2 text-xs font-medium border border-zinc-700 text-zinc-200 hover:border-zinc-400 disabled:opacity-50 cursor-pointer"
+                    className="px-4 py-2 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-400 disabled:opacity-50 cursor-pointer"
                   >
                     {liveTvBusy ? 'Importing...' : 'Batch Import Streams'}
                   </button>
@@ -2398,15 +2398,15 @@ export function ModerationConsoleModal({
 
               {/* Configured Live TV Channels List */}
               <div className="space-y-2.5">
-                <h3 className="text-sm font-semibold text-zinc-100">
+                <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   Saved Channels ({liveTvChannels.length})
                 </h3>
                 {liveTvChannels.length === 0 ? (
-                  <p className="text-xs text-zinc-500 border border-zinc-800 bg-zinc-950 p-4">
+                  <p className="text-xs text-zinc-500 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-4">
                     No Live TV channels added yet. Add a stream URL above to populate the Live TV tab.
                   </p>
                 ) : (
-                  <div className="divide-y divide-zinc-800 border border-zinc-800 bg-zinc-950">
+                  <div className="divide-y divide-zinc-200 dark:divide-zinc-800 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
                     {liveTvChannels.map((ch) => {
                       const kind = detectLiveStreamKind(ch.streamUrl, ch.streamFormat);
                       return (
@@ -2416,13 +2416,13 @@ export function ModerationConsoleModal({
                         >
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2 text-xs">
-                              <span className="font-semibold text-zinc-100">
+                              <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                                 {ch.name}
                               </span>
                               <span className="text-zinc-500">·</span>
-                              <span className="text-zinc-400">{ch.category}</span>
+                              <span className="text-zinc-600 dark:text-zinc-400">{ch.category}</span>
                               <span className="text-zinc-500">·</span>
-                              <span className="font-mono uppercase text-[11px] text-zinc-300">
+                              <span className="font-mono uppercase text-[11px] text-zinc-700 dark:text-zinc-300">
                                 {kind === 'mpegts' ? 'MPEG-TS (.ts)' : 'HLS (.m3u8)'}
                               </span>
                               <span className="text-zinc-500">·</span>
@@ -2440,7 +2440,7 @@ export function ModerationConsoleModal({
                               type="button"
                               disabled={liveTvBusy}
                               onClick={() => startEditLiveTvChannel(ch)}
-                              className="px-2.5 py-1.5 text-xs font-medium border border-zinc-700 text-zinc-300 hover:border-zinc-400 cursor-pointer"
+                              className="px-2.5 py-1.5 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-500 dark:hover:border-zinc-400 cursor-pointer"
                             >
                               Edit
                             </button>
@@ -2466,7 +2466,7 @@ export function ModerationConsoleModal({
                                 }
                               }}
                               aria-label={`Delete ${ch.name}`}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-red-900/80 text-red-300 hover:bg-red-950/60 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-red-300 dark:border-red-900/80 text-red-600 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/60 cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                               Remove

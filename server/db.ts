@@ -291,6 +291,18 @@ db.exec(`
   );
 
   CREATE INDEX IF NOT EXISTS idx_forum_replies_thread ON forum_replies(thread_id, created_at ASC);
+
+  CREATE TABLE IF NOT EXISTS team_messages (
+    id TEXT PRIMARY KEY,
+    body TEXT NOT NULL,
+    author_id TEXT NOT NULL,
+    author_handle TEXT NOT NULL,
+    author_role TEXT NOT NULL CHECK(author_role IN ('approved_submitter', 'moderator', 'admin')),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_team_messages_created_at ON team_messages(created_at DESC);
 `);
 
 // Safe schema migration for pre-existing SQLite databases

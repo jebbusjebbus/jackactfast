@@ -125,13 +125,13 @@ export function AuthModal({
       onClick={onClose}
     >
       <div
-        className="bg-zinc-900 border border-zinc-800 text-zinc-100 w-full max-w-md shadow-2xl"
+        className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 w-full max-w-md shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="border-b border-zinc-800 px-6 py-4 flex items-center justify-between gap-4">
+        <div className="border-b border-zinc-200 dark:border-zinc-800 px-6 py-4 flex items-center justify-between gap-4">
           <h2
             id="auth-modal-heading"
-            className="font-serif text-xl font-semibold text-zinc-50"
+            className="font-serif text-xl font-semibold text-zinc-950 dark:text-zinc-50"
           >
             {mode === 'login' ? 'Member Log In' : 'Create Anonymous Account'}
           </h2>
@@ -139,14 +139,14 @@ export function AuthModal({
             type="button"
             onClick={onClose}
             aria-label="Close authentication modal"
-            className="w-10 h-10 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors cursor-pointer"
+            className="w-10 h-10 flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="p-6">
-          <div className="grid grid-cols-2 gap-1 p-1 bg-zinc-950 border border-zinc-800 mb-5">
+          <div className="grid grid-cols-2 gap-1 p-1 bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 mb-5">
             <button
               type="button"
               onClick={() => {
@@ -155,8 +155,8 @@ export function AuthModal({
               }}
               className={`py-2 px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 mode === 'login'
-                  ? 'bg-zinc-800 text-zinc-50'
-                  : 'text-zinc-400 hover:text-zinc-100'
+                  ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
               }`}
             >
               Log In
@@ -169,15 +169,15 @@ export function AuthModal({
               }}
               className={`py-2 px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 mode === 'signup'
-                  ? 'bg-zinc-800 text-zinc-50'
-                  : 'text-zinc-400 hover:text-zinc-100'
+                  ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
               }`}
             >
               Create Account
             </button>
           </div>
 
-          <p className="text-xs text-zinc-300 leading-relaxed mb-5 bg-zinc-950 border border-zinc-800 p-3">
+          <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed mb-5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3">
             {mode === 'signup'
               ? 'Stored locally on this server with zero external tracking. Pick any handle and password—no email, phone number, or third-party account is collected.'
               : 'Enter the handle and password stored on this server.'}
@@ -186,7 +186,7 @@ export function AuthModal({
           {error && (
             <div
               role="alert"
-              className="mb-4 p-3 text-xs text-red-300 bg-red-950/60 border border-red-800/80 leading-relaxed"
+              className="mb-4 p-3 text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800/80 leading-relaxed"
             >
               {error}
             </div>
@@ -196,7 +196,7 @@ export function AuthModal({
             <div>
               <label
                 htmlFor="auth-handle"
-                className="block text-xs font-medium text-zinc-300 mb-1.5"
+                className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5"
               >
                 Handle / Username
               </label>
@@ -210,10 +210,10 @@ export function AuthModal({
                 placeholder="e.g., midnight_reel_04"
                 value={handle}
                 onChange={(e) => setHandle(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
               />
               {mode === 'signup' && (
-                <p className="mt-1 text-[11px] text-zinc-400">
+                <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
                   3–32 characters: letters, numbers, underscores (_), or hyphens (-).
                 </p>
               )}
@@ -222,7 +222,7 @@ export function AuthModal({
             <div>
               <label
                 htmlFor="auth-password"
-                className="block text-xs font-medium text-zinc-300 mb-1.5"
+                className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5"
               >
                 Password
               </label>
@@ -240,13 +240,13 @@ export function AuthModal({
                   }
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-3 pr-10 py-2.5 text-sm bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                  className="w-full pl-3 pr-10 py-2.5 text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-100 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4" />
@@ -258,17 +258,17 @@ export function AuthModal({
             </div>
 
             {mode === 'signup' && canClaimAdminOnSignup && (
-              <div className="border border-zinc-800 bg-zinc-950 p-3.5 space-y-3">
+              <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-3.5 space-y-3">
                 <label className="flex items-start gap-2.5 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={claimAdmin}
                     onChange={(e) => setClaimAdmin(e.target.checked)}
-                    className="mt-0.5 accent-blue-500"
+                    className="mt-0.5 accent-blue-600 dark:accent-blue-500"
                   />
-                  <span className="text-xs text-zinc-300 leading-relaxed">
-                    <span className="font-semibold text-zinc-100 inline-flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5 text-blue-400" aria-hidden="true" />
+                  <span className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                    <span className="font-semibold text-zinc-900 dark:text-zinc-100 inline-flex items-center gap-1">
+                      <ShieldCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
                       {!authStatus.hasAdmin
                         ? 'First-Run Setup: Claim Admin Role'
                         : 'Register as Admin (Passcode Required)'}
@@ -284,7 +284,7 @@ export function AuthModal({
                   <div>
                     <label
                       htmlFor="auth-admin-passcode"
-                      className="block text-xs font-medium text-zinc-300 mb-1"
+                      className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
                     >
                       Server Admin Passcode
                     </label>
@@ -295,7 +295,7 @@ export function AuthModal({
                       value={adminPasscode}
                       onChange={(e) => setAdminPasscode(e.target.value)}
                       placeholder="Enter ADMIN_PASSCODE"
-                      className="w-full px-3 py-2 text-sm bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+                      className="w-full px-3 py-2 text-sm bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
                     />
                   </div>
                 )}
@@ -306,7 +306,7 @@ export function AuthModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2.5 text-sm font-medium text-zinc-400 hover:text-zinc-100 cursor-pointer"
+                className="px-4 py-2.5 text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 cursor-pointer"
               >
                 Cancel
               </button>

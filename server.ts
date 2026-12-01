@@ -2209,6 +2209,22 @@ function requireModerator(req: Request, res: Response): AuthUser | null {
   return user;
 }
 
+function requireTrustedTeamMember(req: Request, res: Response): AuthUser | null {
+  const user = requireAuth(req, res);
+  if (!user) return null;
+  if (
+    user.role !== 'approved_submitter' &&
+    user.role !== 'moderator' &&
+    user.role !== 'admin'
+  ) {
+    res.status(403).json({
+      error: 'Admin, Moderator, or Approved Submitter permissions required.',
+    });
+    return null;
+  }
+  return user;
+}
+
 function requireAdmin(req: Request, res: Response): AuthUser | null {
   const user = requireAuth(req, res);
   if (!user) return null;
@@ -2428,6 +2444,61 @@ function listForumThreads(category?: ForumCategoryValue | null) {
         )
         .all() as Array<Record<string, unknown>>);
   return rows.map(formatForumThreadRow);
+}
+
+function formatTeamMessageRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    body: String(row.body || ''),
+    authorId: String(row.author_id || ''),
+    authorHandle: String(row.author_handle || 'Member'),
+    authorRole: String(
+      row.current_role || row.author_role || 'approved_submitter'
+    ) as MemberRole,
+    createdAt: Number(row.created_at || 0),
+    updatedAt: Number(row.updated_at || 0),
+  };
+}
+
+function listTeamMessages(limit = 200) {
+  const rows = db
+    .prepare(
+      `SELECT tm.*, u.role AS current_role
+       FROM team_messages tm
+       LEFT JOIN users u ON u.id = tm.author_id
+       ORDER BY tm.created_at DESC
+       LIMIT ?`
+    )
+    .all(limit) as Array<Record<string, unknown>>;
+  return rows.reverse().map(formatTeamMessageRow);
+}
+
+function listTeamMembers() {
+  const rows = db
+    .prepare(
+      `SELECT id, handle, role, created_at
+       FROM users
+       WHERE role IN ('admin', 'moderator', 'approved_submitter')
+       ORDER BY CASE role
+         WHEN 'admin' THEN 1
+         WHEN 'moderator' THEN 2
+         ELSE 3
+       END, handle_lower ASC`
+    )
+    .all() as Array<Record<string, unknown>>;
+  return rows.map((row) => ({
+    uid: String(row.id),
+    handle: String(row.handle || 'Member'),
+    role: String(row.role || 'approved_submitter') as MemberRole,
+    createdAt: Number(row.created_at || 0),
+  }));
+}
+
+function getTeamMessageCount(): number {
+  const row = db
+    .prepare('SELECT COUNT(*) AS cnt FROM team_messages')
+    .get() as { cnt: number } | undefined;
+  return Number(row?.cnt ?? 0);
 }
 
 function getUserLinkCount(uid: string): number {
@@ -2948,6 +3019,8 @@ async function startServer() {
     try {
       const viewer = getAuthUser(req);
       const isMod = viewer?.role === 'moderator' || viewer?.role === 'admin';
+      const isTrustedTeam =
+        viewer?.role === 'approved_submitter' || isMod;
       const settings = getGlobalSettings();
 
       const titleRows = db
@@ -3018,6 +3091,7 @@ async function startServer() {
         onlineCount: getOnlineUserCount(),
         liveTvChannels: listLiveTvChannels(),
         forumThreads: listForumThreads(),
+        teamMessageCount: isTrustedTeam ? getTeamMessageCount() : 0,
       });
     } catch (err) {
       console.error('Community snapshot error:', err);
@@ -4633,6 +4707,74 @@ async function startServer() {
       ok: true,
       thread: updatedThread ? formatForumThreadRow(updatedThread) : null,
     });
+  });
+
+  // Private Team Chat (Admin, Moderator & Approved Submitter only)
+  app.get('/api/team-messages', (req, res) => {
+    const user = requireTrustedTeamMember(req, res);
+    if (!user) return;
+
+    res.json({
+      messages: listTeamMessages(),
+      members: listTeamMembers(),
+    });
+  });
+
+  app.post('/api/team-messages', (req, res) => {
+    const user = requireTrustedTeamMember(req, res);
+    if (!user) return;
+
+    const body = sanitizeText(req.body?.body, 2000);
+    if (!body) {
+      res.status(400).json({ error: 'Message cannot be empty.' });
+      return;
+    }
+
+    const id = generateId('tmsg');
+    const now = Date.now();
+
+    db.prepare(
+      `INSERT INTO team_messages (
+         id, body, author_id, author_handle, author_role, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(id, body, user.uid, user.handle, user.role, now, now);
+
+    const created = db
+      .prepare(
+        `SELECT tm.*, u.role AS current_role
+         FROM team_messages tm
+         LEFT JOIN users u ON u.id = tm.author_id
+         WHERE tm.id = ?`
+      )
+      .get(id) as Record<string, unknown>;
+
+    res.status(201).json({
+      message: formatTeamMessageRow(created),
+    });
+  });
+
+  app.delete('/api/team-messages/:id', (req, res) => {
+    const user = requireTrustedTeamMember(req, res);
+    if (!user) return;
+
+    const messageId = sanitizeText(req.params.id, 64);
+    const existing = db
+      .prepare('SELECT id, author_id FROM team_messages WHERE id = ?')
+      .get(messageId) as { id: string; author_id: string } | undefined;
+
+    if (!existing) {
+      res.status(404).json({ error: 'Team message not found.' });
+      return;
+    }
+
+    const isMod = user.role === 'moderator' || user.role === 'admin';
+    if (String(existing.author_id) !== user.uid && !isMod) {
+      res.status(403).json({ error: 'You can only delete your own messages.' });
+      return;
+    }
+
+    db.prepare('DELETE FROM team_messages WHERE id = ?').run(messageId);
+    res.json({ ok: true });
   });
 
   // Admin TVMaze Full Index Sync & URL Batch Import

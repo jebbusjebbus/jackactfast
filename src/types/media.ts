@@ -291,3 +291,21 @@ export interface UserProfilePayload {
   };
 }
 
+export interface TeamMessageRecord {
+  id: string;
+  body: string;
+  authorId: string;
+  authorHandle: string;
+  authorRole: MemberRole;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface TeamMemberSummary {
+  uid: string;
+  handle: string;
+  role: MemberRole;
+  createdAt: number;
+}
+
+
