@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CineArchive — Self-Hosted Installation &amp; Deployment Guide</title>
+  <style>
+    :root {
+      --bg: #fafafa;
+      --surface: #ffffff;
+      --surface-alt: #f4f4f5;
+      --text: #18181b;
+      --text-muted: #52525b;
+      --border: #e4e4e7;
+      --border-strong: #d4d4d8;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --accent-text: #1d4ed8;
+      --code-bg: #09090b;
+      --code-text: #f4f4f5;
+      --code-border: #27272a;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --warn-text: #92400e;
+    }
+
+    html.dark {
+      --bg: #09090b;
+      --surface: #111114;
+      --surface-alt: #18181b;
+      --text: #f4f4f5;
+      --text-muted: #a1a1aa;
+      --border: #27272a;
+      --border-strong: #3f3f46;
+      --accent: #3b82f6;
+      --accent-soft: rgba(37, 99, 235, 0.14);
+      --accent-text: #93c5fd;
+      --code-bg: #050507;
+      --code-text: #f4f4f5;
+      --code-border: #27272a;
+      --warn-bg: rgba(180, 83, 9, 0.14);
+      --warn-border: rgba(217, 119, 6, 0.35);
+      --warn-text: #fcd34d;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .brand-title {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      margin: 0;
+    }
+
+    .brand-sub {
+      font-size: 0.78rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .btn:hover {
+      border-color: var(--text-muted);
+      background: var(--surface-alt);
+    }
+
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 36px 24px 72px;
+    }
+
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 28px 30px;
+      margin-bottom: 28px;
+    }
+
+    .eyebrow {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--accent-text);
+      background: var(--accent-soft);
+      display: inline-block;
+      padding: 3px 8px;
+      border: 1px solid rgba(37, 99, 235, 0.25);
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(1.75rem, 3vw, 2.35rem);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      margin: 0 0 10px;
+    }
+
+    .hero p {
+      margin: 0;
+      color: var(--text-muted);
+      max-width: 72ch;
+      font-size: 0.98rem;
+    }
+
+    .toc {
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      font-size: 0.84rem;
+    }
+
+    .toc a {
+      color: var(--text);
+      text-decoration: none;
+      border-bottom: 1px solid var(--border-strong);
+      padding-bottom: 2px;
+    }
+
+    .toc a:hover {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 26px 30px;
+      margin-bottom: 22px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+      margin-bottom: 18px;
+    }
+
+    .step-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--accent-text);
+      background: var(--accent-soft);
+      border: 1px solid rgba(37, 99, 235, 0.25);
+      padding: 2px 8px;
+      flex-shrink: 0;
+    }
+
+    h2 {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1.32rem;
+      margin: 0;
+      letter-spacing: -0.01em;
+    }
+
+    h3 {
+      font-size: 0.98rem;
+      font-weight: 600;
+      margin: 20px 0 8px;
+      color: var(--text);
+    }
+
+    p {
+      margin: 0 0 12px;
+      font-size: 0.94rem;
+    }
+
+    ul, ol {
+      margin: 0 0 14px;
+      padding-left: 22px;
+      font-size: 0.94rem;
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.85em;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+    }
+
+    .code-wrap {
+      position: relative;
+      margin: 12px 0 18px;
+      border: 1px solid var(--code-border);
+      background: var(--code-bg);
+    }
+
+    .code-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 12px;
+      border-bottom: 1px solid var(--code-border);
+      background: #141418;
+      color: #a1a1aa;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.74rem;
+    }
+
+    .copy-btn {
+      appearance: none;
+      background: #1f1f25;
+      color: #e4e4e7;
+      border: 1px solid #3f3f46;
+      padding: 3px 9px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.72rem;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover {
+      background: #27272f;
+      border-color: #71717a;
+    }
+
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      color: var(--code-text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.83rem;
+      line-height: 1.55;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0 16px;
+      font-size: 0.88rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface-alt);
+      font-weight: 600;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .note {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+      padding: 12px 15px;
+      font-size: 0.88rem;
+      margin: 14px 0;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin: 12px 0;
+    }
+
+    .card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 14px 16px;
+    }
+
+    .card strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 0.92rem;
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 0.86rem;
+      color: var(--text-muted);
+    }
+
+    footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.82rem;
+      padding-top: 12px;
+    }
+
+    @media (max-width: 640px) {
+      .hero, .section {
+        padding: 20px 18px;
+      }
+      .topbar-inner {
+        padding: 12px 16px;
+      }
+      .container {
+        padding: 24px 16px 56px;
+      }
+    }
+
+    @media print {
+      .topbar, .copy-btn {
+        display: none !important;
+      }
+      body {
+        background: #ffffff;
+        color: #000000;
+      }
+      .section, .hero {
+        border-color: #d4d4d8;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <p class="brand-title">CineArchive</p>
+        <span class="brand-sub">Installation Guide</span>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="btn" id="theme-toggle">Toggle Light / Dark</button>
+        <button type="button" class="btn" onclick="window.print()">Print / Save PDF</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="eyebrow">Self-Hosted Node.js + SQLite Edition</span>
+      <h1>CineArchive Installation &amp; Deployment Manual</h1>
+      <p>
+        Complete single-page setup guide for installing, configuring, securing, and running CineArchive on a local computer or a Linux production VPS (Ubuntu / Debian) with Nginx, SSL, and automatic backups.
+      </p>
+      <nav class="toc" aria-label="Guide sections">
+        <a href="#requirements">1. Requirements</a>
+        <a href="#quick-start">2. Quick Local Install</a>
+        <a href="#env-config">3. Environment (.env)</a>
+        <a href="#production-vps">4. Production VPS &amp; Systemd</a>
+        <a href="#nginx-ssl">5. Nginx &amp; HTTPS</a>
+        <a href="#admin-setup">6. First-Time Admin Setup</a>
+        <a href="#maintenance">7. Backups &amp; Updates</a>
+      </nav>
+    </section>
+
+    <!-- 1. Requirements -->
+    <section class="section" id="requirements">
+      <div class="section-header">
+        <span class="step-num">01</span>
+        <h2>System Requirements &amp; Architecture</h2>
+      </div>
+      <p>
+        CineArchive is a self-contained full-stack web application built with React, Vite, Express, and Node's built-in SQLite engine (<code>node:sqlite</code>). No external database server (MySQL, PostgreSQL, or MongoDB) is required.
+      </p>
+      <div class="grid-2">
+        <div class="card">
+          <strong>Node.js v22.18+ or v24 LTS (Required)</strong>
+          <p>Required for built-in <code>node:sqlite</code> (WAL mode) and native TypeScript execution via <code>node server.ts</code>.</p>
+        </div>
+        <div class="card">
+          <strong>npm (Included with Node.js)</strong>
+          <p>Used to install packages and build the production frontend into <code>./dist</code>.</p>
+        </div>
+        <div class="card">
+          <strong>Storage &amp; Memory</strong>
+          <p>512 MB+ RAM minimum (1 GB+ recommended for large TMDB/TVMaze catalog imports) and ~300 MB disk space.</p>
+        </div>
+        <div class="card">
+          <strong>Optional: Nginx &amp; Certbot</strong>
+          <p>Recommended when hosting on a public domain (port 80/443 HTTPS) in front of port <code>3000</code>.</p>
+        </div>
+      </div>
+
+      <h3>Check or Install Node.js 22 LTS on Ubuntu / Debian</h3>
+      <div class="code-wrap">
+        <div class="code-bar">
+          <span>bash</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>node -v
+# If Node is missing or older than v22.18.0, install Node 22 LTS:
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt-get install -y nodejs build-essential</code></pre>
+      </div>
+    </section>
+
+    <!-- 2. Quick Local Install -->
+    <section class="section" id="quick-start">
+      <div class="section-header">
+        <span class="step-num">02</span>
+        <h2>Quick Local Installation (Testing / Development)</h2>
+      </div>
+      <p>
+        Extract or upload the CineArchive project files into a folder (for example <code>/var/www/cinearchive</code> or <code>~/cinearchive</code>), then run all commands from inside that project directory.
+      </p>
+      <div class="code-wrap">
+        <div class="code-bar">
+          <span>bash</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>cd /path/to/cinearchive
+
+# 1. Install dependencies
+npm install
+
+# 2. Copy the environment template
+cp .env.example .env
+
+# 3. Start in development mode (auto-initializes SQLite at ./data/cinearchive.db)
+npm run dev</code></pre>
+      </div>
+      <p>
+        Once started, open <code>http://localhost:3000</code> in your browser.
+      </p>
+    </section>
+
+    <!-- 3. Environment Configuration -->
+    <section class="section" id="env-config">
+      <div class="section-header">
+        <span class="step-num">03</span>
+        <h2>Environment Configuration (<code>.env</code>)</h2>
+      </div>
+      <p>
+        Create or edit the <code>.env</code> file in the root of your project directory. Generate a strong session secret first so logged-in users stay signed in after server restarts.
+      </p>
+      <div class="code-wrap">
+        <div class="code-bar">
+          <span>bash — generate a random SESSION_SECRET</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"</code></pre>
+      </div>
+
+      <div class="code-wrap">
+        <div class="code-bar">
+          <span>.env</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code># Server listening port (default: 3000)
+PORT=3000
+
+# Set to production when serving the built ./dist frontend
+NODE_ENV=production
+
+# Persistent HMAC key for login session tokens (paste generated hex string)
+SESSION_SECRET=replace_with_64_char_random_hex_string
+
+# Passcode required to claim or promote an Admin account on a public server
+ADMIN_PASSCODE=choose-a-strong-admin-passcode
+
+# Optional custom SQLite database file path (defaults to ./data/cinearchive.db)
+DB_PATH=
+
+# Optional public site URL when deployed behind Nginx or Apache
+APP_URL=https://yourdomain.com
+
+# Optional TMDB API key (v3) or Read Access Token (v4) for movie/TV catalog sync & auto-fill
+TMDB_API_KEY=</code></pre>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Variable</th>
+            <th>Required</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>PORT</code></td>
+            <td>No (default <code>3000</code>)</td>
+            <td>Port where the Express backend and frontend server listen.</td>
+          </tr>
+          <tr>
+            <td><code>NODE_ENV</code></td>
+            <td>Yes (Production)</td>
+            <td>Set to <code>production</code> to serve compiled assets from <code>./dist</code> instead of the Vite dev middleware.</td>
+          </tr>
+          <tr>
+            <td><code>SESSION_SECRET</code></td>
+            <td>Recommended</td>
+            <td>Signs member login tokens (7-day expiry). Without it, restarting the server generates a new random key and logs users out.</td>
+          </tr>
+          <tr>
+            <td><code>ADMIN_PASSCODE</code></td>
+            <td>Recommended</td>
+            <td>Protects the Admin claim/promotion route on public servers so random visitors cannot promote themselves.</td>
+          </tr>
+          <tr>
+            <td><code>DB_PATH</code></td>
+            <td>No</td>
+            <td>Custom location for the SQLite database file (defaults to <code>./data/cinearchive.db</code>).</td>
+          </tr>
+          <tr>
+            <td><code>TMDB_API_KEY</code></td>
+            <td>No</td>
+            <td>Enables full TMDB movie/TV index sync and title search auto-fill (TVMaze works out of the box without a key).</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 4. Production VPS & Systemd -->
+    <section class="section" id="production-vps">
+      <div class="section-header">
+        <span class="step-num">04</span>
+        <h2>Production Build &amp; Background Service (Systemd)</h2>
+      </div>
+      <p>
+        For live websites, always build the optimized frontend bundle first, then run the server under <code>systemd</code> so it starts automatically on boot and recovers from crashes.
+      </p>
+
+      <h3>A. Build &amp; Smoke-Test</h3>
+      <div class="code-wrap">
+        <div class="code-bar">
+          <span>bash (run inside project directory, e.g. /var/www/cinearchive)</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>cd /var/www/cinearchive
+npm install
+npm run build
+
+# Quick test in production mode (press Ctrl+C to stop after verifying)
+NODE_ENV=production npm start</code></pre>
+      </div>
+
+      <h3>B. Create the Systemd Service</h3>
+      <p>
+        Create <code>/etc/systemd/system/cinearchive.service</code> (adjust <code>WorkingDirectory</code> and <code>User</code> to match your server setup):
+      </p>
+      <div class="code-wrap">
+        <div class="code-bar">
+          <span>/etc/systemd/system/cinearchive.service</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>[Unit]
+Description=CineArchive Web Application
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/cinearchive
+EnvironmentFile=/var/www/cinearchive/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /var/www/cinearchive/server.ts
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target</code></pre>
+      </div>
+
+      <div class="code-wrap">
+        <div class="code-bar">
+          <span>bash — ensure permissions, enable &amp; start</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>sudo chown -R www-data:www-data /var/www/cinearchive
+sudo systemctl daemon-reload
+sudo systemctl enable --now cinearchive
+sudo systemctl status cinearchive</code></pre>
+      </div>
+
+      <div class="note">
+        <strong>Tip:</strong> Whenever you edit files or change <code>.env</code>, rebuild with <code>npm run build</code> and restart the service with <code>sudo systemctl restart cinearchive</code>. View live logs anytime with <code>sudo journalctl -u cinearchive -f</code>.
+      </div>
+    </section>
+
+    <!-- 5. Nginx & SSL -->
+    <section class="section" id="nginx-ssl">
+      <div class="section-header">
+        <span class="step-num">05</span>
+        <h2>Reverse Proxy &amp; Free HTTPS (Nginx + Certbot)</h2>
+      </div>
+      <p>
+        Put Nginx in front of port <code>3000</code> to serve your site cleanly on ports 80/443 with SSL. Note the <code>client_max_body_size 110M;</code> directive so large Admin JSON backups can be restored through the dashboard without hitting Nginx's default 1 MB upload limit.
+      </p>
+      <div class="code-wrap">
+        <div class="code-bar">
+          <span>/etc/nginx/sites-available/cinearchive</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>server {
+    listen 80;
+    server_name yourdomain.com www.yourdomain.com;
+
+    client_max_body_size 110M;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}</code></pre>
+      </div>
+
+      <div class="code-wrap">
+        <div class="code-bar">
+          <span>bash — enable site &amp; issue SSL certificate</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>sudo ln -s /etc/nginx/sites-available/cinearchive /etc/nginx/sites-enabled/
+sudo nginx -t
+sudo systemctl reload nginx
+
+# Enable free HTTPS with Let's Encrypt
+sudo apt-get install -y certbot python3-certbot-nginx
+sudo certbot --nginx -d yourdomain.com -d www.yourdomain.com</code></pre>
+      </div>
+    </section>
+
+    <!-- 6. First-Time Admin Setup -->
+    <section class="section" id="admin-setup">
+      <div class="section-header">
+        <span class="step-num">06</span>
+        <h2>First-Time Admin Setup &amp; Launch Checklist</h2>
+      </div>
+      <ol>
+        <li>Open your new site in a browser and click <strong>Create Account / Setup Admin</strong> in the top-right header.</li>
+        <li>Register your administrator handle and password. Enter your <code>ADMIN_PASSCODE</code> (if configured in <code>.env</code>) to claim the <strong>Admin</strong> role.</li>
+        <li>Click <strong>Admin Console</strong> in the top bar to finish configuring your site:
+          <ul>
+            <li><strong>Branding &amp; Ad Slots:</strong> Customize the site name, tagline, logo, and optional banner/hero ad placements.</li>
+            <li><strong>Link Policy:</strong> Add or remove approved host domains (e.g., <code>youtube.com</code>, <code>voe.sx</code>, etc.) and adjust per-title / per-user link limits.</li>
+            <li><strong>Catalog Sync (TVMaze / TMDB):</strong> Sync upcoming episodes and full movie/TV indexes into the local SQLite database.</li>
+            <li><strong>Member Roles:</strong> Promote trusted members to <strong>Approved Submitter</strong> (links auto-verified + Team Chat access) or <strong>Moderator</strong> (can verify/reject links and moderate chat).</li>
+            <li><strong>Member Chat:</strong> Signed-in users automatically see the Member Chat box above the catalog; Admins have a <strong>Clear Chat</strong> button in its header.</li>
+          </ul>
+        </li>
+      </ol>
+    </section>
+
+    <!-- 7. Backups & Maintenance -->
+    <section class="section" id="maintenance">
+      <div class="section-header">
+        <span class="step-num">07</span>
+        <h2>Backups, Restoring &amp; Updating</h2>
+      </div>
+      <h3>Option 1: One-Click Backup &amp; Restore in Admin Console</h3>
+      <p>
+        Open <strong>Admin Console &rarr; Backup &amp; Restore</strong> to export a complete JSON snapshot of your entire site (users, links, votes, settings, branding, ads, forum threads, team chat, member chat, live TV channels, and synced catalog) and restore it anytime on the same or a new server.
+      </p>
+
+      <h3>Option 2: Direct SQLite Database File Backup</h3>
+      <p>
+        All persistent data lives inside the SQLite database file (default <code>./data/cinearchive.db</code>). Always back up safely using SQLite's online backup or while the service is stopped:
+      </p>
+      <div class="code-wrap">
+        <div class="code-bar">
+          <span>bash</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code># Safe copy while stopped:
+sudo systemctl stop cinearchive
+cp /var/www/cinearchive/data/cinearchive.db /var/backups/cinearchive-$(date +%F).db
+sudo systemctl start cinearchive</code></pre>
+      </div>
+
+      <h3>Updating After Code Changes</h3>
+      <div class="code-wrap">
+        <div class="code-bar">
+          <span>bash</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>cd /var/www/cinearchive
+npm install
+npm run build
+sudo systemctl restart cinearchive</code></pre>
+      </div>
+    </section>
+
+    <footer>
+      CineArchive Self-Hosted Documentation &mdash; Ready for Local &amp; Production Deployment
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      var toggle = document.getElementById('theme-toggle');
+      if (toggle) {
+        toggle.addEventListener('click', function () {
+          document.documentElement.classList.toggle('dark');
+        });
+      }
+
+      var buttons = document.querySelectorAll('[data-copy]');
+      buttons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var wrap = btn.closest('.code-wrap');
+          var codeEl = wrap ? wrap.querySelector('pre code') : null;
+          if (!codeEl) return;
+          var text = codeEl.textContent || '';
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+              var orig = btn.textContent;
+              btn.textContent = 'Copied!';
+              setTimeout(function () {
+                btn.textContent = orig;
+              }, 1600);
+            });
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
