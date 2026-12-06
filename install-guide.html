@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CineArchive — Self-Hosted Installation &amp; Deployment Guide</title>
+  <title>CineArchive — Complete Installation, Features &amp; Catalog Update Guide</title>
   <style>
     :root {
       --bg: #fafafa;
@@ -22,6 +22,9 @@
       --warn-bg: #fffbeb;
       --warn-border: #fde68a;
       --warn-text: #92400e;
+      --ok-bg: #ecfdf5;
+      --ok-border: #a7f3d0;
+      --ok-text: #065f46;
     }
 
     html.dark {
@@ -41,6 +44,9 @@
       --warn-bg: rgba(180, 83, 9, 0.14);
       --warn-border: rgba(217, 119, 6, 0.35);
       --warn-text: #fcd34d;
+      --ok-bg: rgba(6, 95, 70, 0.18);
+      --ok-border: rgba(16, 185, 129, 0.35);
+      --ok-text: #6ee7b7;
     }
 
     *, *::before, *::after {
@@ -56,7 +62,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
       background-color: var(--bg);
       color: var(--text);
-      line-height: 1.6;
+      line-height: 1.62;
       -webkit-font-smoothing: antialiased;
     }
 
@@ -69,7 +75,7 @@
     }
 
     .topbar-inner {
-      max-width: 1040px;
+      max-width: 1080px;
       margin: 0 auto;
       padding: 14px 24px;
       display: flex;
@@ -95,7 +101,7 @@
     }
 
     .brand-sub {
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       text-transform: uppercase;
       letter-spacing: 0.08em;
@@ -130,7 +136,7 @@
     }
 
     .container {
-      max-width: 1040px;
+      max-width: 1080px;
       margin: 0 auto;
       padding: 36px 24px 72px;
     }
@@ -166,8 +172,8 @@
     .hero p {
       margin: 0;
       color: var(--text-muted);
-      max-width: 72ch;
-      font-size: 0.98rem;
+      max-width: 78ch;
+      font-size: 0.96rem;
     }
 
     .toc {
@@ -221,15 +227,15 @@
 
     h2 {
       font-family: Georgia, "Times New Roman", serif;
-      font-size: 1.32rem;
+      font-size: 1.35rem;
       margin: 0;
       letter-spacing: -0.01em;
     }
 
     h3 {
-      font-size: 0.98rem;
+      font-size: 1rem;
       font-weight: 600;
-      margin: 20px 0 8px;
+      margin: 22px 0 8px;
       color: var(--text);
     }
 
@@ -241,7 +247,7 @@
     ul, ol {
       margin: 0 0 14px;
       padding-left: 22px;
-      font-size: 0.94rem;
+      font-size: 0.93rem;
     }
 
     li {
@@ -250,7 +256,7 @@
 
     code {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.85em;
+      font-size: 0.84em;
       background: var(--surface-alt);
       border: 1px solid var(--border);
       padding: 1px 5px;
@@ -297,7 +303,7 @@
       overflow-x: auto;
       color: var(--code-text);
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.83rem;
+      font-size: 0.82rem;
       line-height: 1.55;
     }
 
@@ -318,7 +324,7 @@
     th {
       background: var(--surface-alt);
       font-weight: 600;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: var(--text-muted);
@@ -333,11 +339,27 @@
       margin: 14px 0;
     }
 
+    .callout-ok {
+      background: var(--ok-bg);
+      border: 1px solid var(--ok-border);
+      color: var(--ok-text);
+      padding: 12px 15px;
+      font-size: 0.88rem;
+      margin: 14px 0;
+    }
+
     .grid-2 {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
       gap: 14px;
-      margin: 12px 0;
+      margin: 12px 0 16px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin: 12px 0 16px;
     }
 
     .card {
@@ -348,14 +370,29 @@
 
     .card strong {
       display: block;
-      margin-bottom: 4px;
+      margin-bottom: 5px;
       font-size: 0.92rem;
+      color: var(--text);
     }
 
     .card p {
       margin: 0;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .tag {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 1px 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text-muted);
+      margin-right: 4px;
     }
 
     footer {
@@ -397,7 +434,7 @@
     <div class="topbar-inner">
       <div class="brand">
         <p class="brand-title">CineArchive</p>
-        <span class="brand-sub">Installation Guide</span>
+        <span class="brand-sub">Owner &amp; Installation Manual</span>
       </div>
       <div class="topbar-actions">
         <button type="button" class="btn" id="theme-toggle">Toggle Light / Dark</button>
@@ -409,104 +446,110 @@
   <main class="container">
     <section class="hero">
       <span class="eyebrow">Self-Hosted Node.js + SQLite Edition</span>
-      <h1>CineArchive Installation &amp; Deployment Manual</h1>
+      <h1>CineArchive Complete Installation, Features &amp; Catalog Manual</h1>
       <p>
-        Complete single-page setup guide for installing, configuring, securing, and running CineArchive on a local computer or a Linux production VPS (Ubuntu / Debian) with Nginx, SSL, and automatic backups.
+        End-to-end documentation for deploying CineArchive locally or on a Linux VPS (Ubuntu / Debian / Raspberry Pi), configuring security and Nginx HTTPS, managing every site feature and member role, keeping your Movies &amp; TV Shows catalogs up to date, and backing up or restoring your entire site.
       </p>
       <nav class="toc" aria-label="Guide sections">
-        <a href="#requirements">1. Requirements</a>
-        <a href="#quick-start">2. Quick Local Install</a>
-        <a href="#env-config">3. Environment (.env)</a>
-        <a href="#production-vps">4. Production VPS &amp; Systemd</a>
-        <a href="#nginx-ssl">5. Nginx &amp; HTTPS</a>
-        <a href="#admin-setup">6. First-Time Admin Setup</a>
-        <a href="#maintenance">7. Backups &amp; Updates</a>
+        <a href="#requirements">01. Requirements &amp; Files</a>
+        <a href="#env-config">02. Environment (.env)</a>
+        <a href="#local-install">03. Local Install</a>
+        <a href="#production-vps">04. VPS &amp; Systemd</a>
+        <a href="#nginx-ssl">05. Nginx &amp; HTTPS</a>
+        <a href="#first-admin">06. First-Time Admin Setup</a>
+        <a href="#features">07. Complete Feature Guide</a>
+        <a href="#catalog-updates">08. Updating Movie &amp; TV Catalogs</a>
+        <a href="#backups-maintenance">09. Backups, Packaging &amp; Updates</a>
       </nav>
     </section>
 
-    <!-- 1. Requirements -->
+    <!-- 01. Requirements & Files -->
     <section class="section" id="requirements">
       <div class="section-header">
         <span class="step-num">01</span>
-        <h2>System Requirements &amp; Architecture</h2>
+        <h2>System Requirements &amp; Project Structure</h2>
       </div>
       <p>
-        CineArchive is a self-contained full-stack web application built with React, Vite, Express, and Node's built-in SQLite engine (<code>node:sqlite</code>). No external database server (MySQL, PostgreSQL, or MongoDB) is required.
+        CineArchive runs on a single Express + React + SQLite stack using Node's built-in <code>node:sqlite</code> engine in WAL mode. You do not need MySQL, PostgreSQL, Firebase, or any external database host.
       </p>
+
       <div class="grid-2">
         <div class="card">
           <strong>Node.js v22.18+ or v24 LTS (Required)</strong>
-          <p>Required for built-in <code>node:sqlite</code> (WAL mode) and native TypeScript execution via <code>node server.ts</code>.</p>
+          <p>Provides built-in <code>node:sqlite</code> and native TypeScript execution for <code>node server.ts</code> without a separate backend compile step.</p>
         </div>
         <div class="card">
-          <strong>npm (Included with Node.js)</strong>
-          <p>Used to install packages and build the production frontend into <code>./dist</code>.</p>
+          <strong>npm (Bundled with Node.js)</strong>
+          <p>Installs dependencies from <code>package.json</code> and compiles the frontend SPA via Vite into <code>./dist</code>.</p>
         </div>
         <div class="card">
-          <strong>Storage &amp; Memory</strong>
-          <p>512 MB+ RAM minimum (1 GB+ recommended for large TMDB/TVMaze catalog imports) and ~300 MB disk space.</p>
+          <strong>Server Hardware</strong>
+          <p>Works smoothly on any Linux VPS, macOS/Windows desktop, or Raspberry Pi (512 MB+ RAM minimum; 1 GB+ recommended during bulk TMDB/TVMaze imports).</p>
         </div>
         <div class="card">
-          <strong>Optional: Nginx &amp; Certbot</strong>
-          <p>Recommended when hosting on a public domain (port 80/443 HTTPS) in front of port <code>3000</code>.</p>
+          <strong>Pre-Seeded Database Ready</strong>
+          <p>If your package includes <code>data/cinearchive.db</code>, your Movies &amp; TV Shows database works immediately on boot with zero accounts or API keys preset.</p>
         </div>
       </div>
 
-      <h3>Check or Install Node.js 22 LTS on Ubuntu / Debian</h3>
+      <h3>Check or Install Node.js 22 LTS on Ubuntu / Debian / Raspberry Pi</h3>
       <div class="code-wrap">
         <div class="code-bar">
           <span>bash</span>
           <button type="button" class="copy-btn" data-copy>Copy</button>
         </div>
         <pre><code>node -v
-# If Node is missing or older than v22.18.0, install Node 22 LTS:
+# Required: v22.18.0 or newer. To install Node.js 22 LTS on Debian/Ubuntu:
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt-get install -y nodejs build-essential</code></pre>
       </div>
+
+      <h3>Key Files &amp; Directories</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Path</th>
+            <th>Purpose</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>server.ts</code> &amp; <code>server/</code></td>
+            <td>Express API server, authentication/RBAC, SQLite schema, TVMaze/TMDB sync workers, and production SPA static host.</td>
+          </tr>
+          <tr>
+            <td><code>src/</code></td>
+            <td>React + Tailwind CSS frontend components, catalog browser, players, forum, chats, profiles, and Admin Console.</td>
+          </tr>
+          <tr>
+            <td><code>data/cinearchive.db</code></td>
+            <td>Self-contained SQLite database (auto-created on first run if missing; includes pre-seeded Movies &amp; TV Shows if bundled).</td>
+          </tr>
+          <tr>
+            <td><code>.env.example</code> / <code>.env</code></td>
+            <td>Environment template and your private server configuration (ports, secrets, optional TMDB API key).</td>
+          </tr>
+          <tr>
+            <td><code>scripts/build-blank-release.mjs</code></td>
+            <td>Packaging utility (<code>npm run package:template</code>) to export a blank template keeping only the Movies &amp; TV database.</td>
+          </tr>
+        </tbody>
+      </table>
     </section>
 
-    <!-- 2. Quick Local Install -->
-    <section class="section" id="quick-start">
-      <div class="section-header">
-        <span class="step-num">02</span>
-        <h2>Quick Local Installation (Testing / Development)</h2>
-      </div>
-      <p>
-        Extract or upload the CineArchive project files into a folder (for example <code>/var/www/cinearchive</code> or <code>~/cinearchive</code>), then run all commands from inside that project directory.
-      </p>
-      <div class="code-wrap">
-        <div class="code-bar">
-          <span>bash</span>
-          <button type="button" class="copy-btn" data-copy>Copy</button>
-        </div>
-        <pre><code>cd /path/to/cinearchive
-
-# 1. Install dependencies
-npm install
-
-# 2. Copy the environment template
-cp .env.example .env
-
-# 3. Start in development mode (auto-initializes SQLite at ./data/cinearchive.db)
-npm run dev</code></pre>
-      </div>
-      <p>
-        Once started, open <code>http://localhost:3000</code> in your browser.
-      </p>
-    </section>
-
-    <!-- 3. Environment Configuration -->
+    <!-- 02. Environment Configuration -->
     <section class="section" id="env-config">
       <div class="section-header">
-        <span class="step-num">03</span>
+        <span class="step-num">02</span>
         <h2>Environment Configuration (<code>.env</code>)</h2>
       </div>
       <p>
-        Create or edit the <code>.env</code> file in the root of your project directory. Generate a strong session secret first so logged-in users stay signed in after server restarts.
+        All commands must be executed from inside your website directory (for example <code>/var/www/cinearchive</code>). Start by generating a strong <code>SESSION_SECRET</code> and creating your <code>.env</code> file from <code>.env.example</code>.
       </p>
+
       <div class="code-wrap">
         <div class="code-bar">
-          <span>bash — generate a random SESSION_SECRET</span>
+          <span>bash — generate a 64-char SESSION_SECRET</span>
           <button type="button" class="copy-btn" data-copy>Copy</button>
         </div>
         <pre><code>node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"</code></pre>
@@ -517,25 +560,25 @@ npm run dev</code></pre>
           <span>.env</span>
           <button type="button" class="copy-btn" data-copy>Copy</button>
         </div>
-        <pre><code># Server listening port (default: 3000)
+        <pre><code># Port the server listens on (default: 3000)
 PORT=3000
 
-# Set to production when serving the built ./dist frontend
+# Use "production" on live servers so Express serves ./dist
 NODE_ENV=production
 
-# Persistent HMAC key for login session tokens (paste generated hex string)
-SESSION_SECRET=replace_with_64_char_random_hex_string
+# Random 64-char hex key for signing 7-day member login tokens
+SESSION_SECRET=paste_generated_64_char_hex_here
 
-# Passcode required to claim or promote an Admin account on a public server
+# Passcode required to claim or promote an Admin account on public servers
 ADMIN_PASSCODE=choose-a-strong-admin-passcode
 
-# Optional custom SQLite database file path (defaults to ./data/cinearchive.db)
+# Optional custom path for SQLite database (defaults to ./data/cinearchive.db)
 DB_PATH=
 
-# Optional public site URL when deployed behind Nginx or Apache
+# Optional public domain URL when behind Nginx or Apache
 APP_URL=https://yourdomain.com
 
-# Optional TMDB API key (v3) or Read Access Token (v4) for movie/TV catalog sync & auto-fill
+# Optional TMDB v3 API key or v4 Read Access Token (needed to sync/update TMDB movies)
 TMDB_API_KEY=</code></pre>
       </div>
 
@@ -543,73 +586,100 @@ TMDB_API_KEY=</code></pre>
         <thead>
           <tr>
             <th>Variable</th>
-            <th>Required</th>
-            <th>Description</th>
+            <th>Default / Requirement</th>
+            <th>Details</th>
           </tr>
         </thead>
         <tbody>
           <tr>
             <td><code>PORT</code></td>
-            <td>No (default <code>3000</code>)</td>
-            <td>Port where the Express backend and frontend server listen.</td>
+            <td><code>3000</code></td>
+            <td>Internal TCP port for the Node server. Nginx proxies ports 80/443 to this port.</td>
           </tr>
           <tr>
             <td><code>NODE_ENV</code></td>
-            <td>Yes (Production)</td>
-            <td>Set to <code>production</code> to serve compiled assets from <code>./dist</code> instead of the Vite dev middleware.</td>
+            <td><code>production</code> (Live)</td>
+            <td>When set to <code>production</code>, Express serves compiled static files from <code>./dist</code> instead of Vite dev middleware.</td>
           </tr>
           <tr>
             <td><code>SESSION_SECRET</code></td>
             <td>Recommended</td>
-            <td>Signs member login tokens (7-day expiry). Without it, restarting the server generates a new random key and logs users out.</td>
+            <td>HMAC secret for member session tokens. If omitted, restarts invalidate active login sessions.</td>
           </tr>
           <tr>
             <td><code>ADMIN_PASSCODE</code></td>
             <td>Recommended</td>
-            <td>Protects the Admin claim/promotion route on public servers so random visitors cannot promote themselves.</td>
+            <td>Prevents unauthorized visitors from claiming Admin access on a public deployment. Required on the Admin Claim screen when set.</td>
           </tr>
           <tr>
             <td><code>DB_PATH</code></td>
-            <td>No</td>
-            <td>Custom location for the SQLite database file (defaults to <code>./data/cinearchive.db</code>).</td>
+            <td><code>./data/cinearchive.db</code></td>
+            <td>Override if you want to store the SQLite database on an external drive or separate volume.</td>
           </tr>
           <tr>
             <td><code>TMDB_API_KEY</code></td>
-            <td>No</td>
-            <td>Enables full TMDB movie/TV index sync and title search auto-fill (TVMaze works out of the box without a key).</td>
+            <td>Optional</td>
+            <td>Required only if you want to sync new/historical movies from TMDB or use TMDB title auto-fill. Also accepts <code>TMDB_ACCESS_TOKEN</code> (v4 token).</td>
           </tr>
         </tbody>
       </table>
     </section>
 
-    <!-- 4. Production VPS & Systemd -->
+    <!-- 03. Local Install -->
+    <section class="section" id="local-install">
+      <div class="section-header">
+        <span class="step-num">03</span>
+        <h2>Quick Local Installation (Development / Testing)</h2>
+      </div>
+      <p>
+        Use these steps to run CineArchive on a local laptop or desktop for testing before going live:
+      </p>
+      <div class="code-wrap">
+        <div class="code-bar">
+          <span>bash</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>cd /path/to/cinearchive
+npm install
+cp .env.example .env
+npm run dev</code></pre>
+      </div>
+      <p>
+        Visit <code>http://localhost:3000</code> in your browser. Changes to frontend files recompile cleanly via Vite middleware.
+      </p>
+    </section>
+
+    <!-- 04. Production VPS & Systemd -->
     <section class="section" id="production-vps">
       <div class="section-header">
         <span class="step-num">04</span>
-        <h2>Production Build &amp; Background Service (Systemd)</h2>
+        <h2>Production VPS Installation &amp; Systemd Service</h2>
       </div>
       <p>
-        For live websites, always build the optimized frontend bundle first, then run the server under <code>systemd</code> so it starts automatically on boot and recovers from crashes.
+        On a live Linux server (Ubuntu / Debian / Raspberry Pi OS), compile the frontend bundle once and register CineArchive as a <code>systemd</code> service so it runs continuously in the background and restarts automatically after reboots.
       </p>
 
-      <h3>A. Build &amp; Smoke-Test</h3>
+      <h3>A. Upload Files, Install Packages &amp; Build Frontend</h3>
       <div class="code-wrap">
         <div class="code-bar">
-          <span>bash (run inside project directory, e.g. /var/www/cinearchive)</span>
+          <span>bash</span>
           <button type="button" class="copy-btn" data-copy>Copy</button>
         </div>
-        <pre><code>cd /var/www/cinearchive
-npm install
-npm run build
+        <pre><code># Extract archive if deploying from cinearchive-template.tar.gz:
+sudo mkdir -p /var/www/cinearchive
+tar -xzf cinearchive-template.tar.gz --strip-components=1 -C /var/www/cinearchive
 
-# Quick test in production mode (press Ctrl+C to stop after verifying)
-NODE_ENV=production npm start</code></pre>
+cd /var/www/cinearchive
+npm install
+cp .env.example .env
+# Edit .env with your SESSION_SECRET, ADMIN_PASSCODE, and optional TMDB_API_KEY:
+nano .env
+
+# Build production frontend bundle into ./dist
+npm run build</code></pre>
       </div>
 
-      <h3>B. Create the Systemd Service</h3>
-      <p>
-        Create <code>/etc/systemd/system/cinearchive.service</code> (adjust <code>WorkingDirectory</code> and <code>User</code> to match your server setup):
-      </p>
+      <h3>B. Create Systemd Unit (<code>/etc/systemd/system/cinearchive.service</code>)</h3>
       <div class="code-wrap">
         <div class="code-bar">
           <span>/etc/systemd/system/cinearchive.service</span>
@@ -636,9 +706,10 @@ StandardError=journal
 WantedBy=multi-user.target</code></pre>
       </div>
 
+      <h3>C. Set Ownership, Enable &amp; Start</h3>
       <div class="code-wrap">
         <div class="code-bar">
-          <span>bash — ensure permissions, enable &amp; start</span>
+          <span>bash</span>
           <button type="button" class="copy-btn" data-copy>Copy</button>
         </div>
         <pre><code>sudo chown -R www-data:www-data /var/www/cinearchive
@@ -648,19 +719,20 @@ sudo systemctl status cinearchive</code></pre>
       </div>
 
       <div class="note">
-        <strong>Tip:</strong> Whenever you edit files or change <code>.env</code>, rebuild with <code>npm run build</code> and restart the service with <code>sudo systemctl restart cinearchive</code>. View live logs anytime with <code>sudo journalctl -u cinearchive -f</code>.
+        <strong>Service Commands Reference:</strong> After editing <code>.env</code> or updating code, rebuild with <code>npm run build</code> (if UI changed) and run <code>sudo systemctl restart cinearchive</code>. Watch live server logs with <code>sudo journalctl -u cinearchive -f</code>.
       </div>
     </section>
 
-    <!-- 5. Nginx & SSL -->
+    <!-- 05. Nginx & HTTPS -->
     <section class="section" id="nginx-ssl">
       <div class="section-header">
         <span class="step-num">05</span>
         <h2>Reverse Proxy &amp; Free HTTPS (Nginx + Certbot)</h2>
       </div>
       <p>
-        Put Nginx in front of port <code>3000</code> to serve your site cleanly on ports 80/443 with SSL. Note the <code>client_max_body_size 110M;</code> directive so large Admin JSON backups can be restored through the dashboard without hitting Nginx's default 1 MB upload limit.
+        Configure Nginx to forward domain traffic on ports 80/443 to Node on <code>127.0.0.1:3000</code>. The <code>client_max_body_size 110M;</code> setting is important so Admin JSON backup restores up to 100 MB succeed without HTTP 413 errors.
       </p>
+
       <div class="code-wrap">
         <div class="code-bar">
           <span>/etc/nginx/sites-available/cinearchive</span>
@@ -687,67 +759,239 @@ sudo systemctl status cinearchive</code></pre>
 
       <div class="code-wrap">
         <div class="code-bar">
-          <span>bash — enable site &amp; issue SSL certificate</span>
+          <span>bash — activate site &amp; install Let's Encrypt SSL</span>
           <button type="button" class="copy-btn" data-copy>Copy</button>
         </div>
         <pre><code>sudo ln -s /etc/nginx/sites-available/cinearchive /etc/nginx/sites-enabled/
 sudo nginx -t
 sudo systemctl reload nginx
 
-# Enable free HTTPS with Let's Encrypt
 sudo apt-get install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d yourdomain.com -d www.yourdomain.com</code></pre>
       </div>
     </section>
 
-    <!-- 6. First-Time Admin Setup -->
-    <section class="section" id="admin-setup">
+    <!-- 06. First-Time Admin Setup -->
+    <section class="section" id="first-admin">
       <div class="section-header">
         <span class="step-num">06</span>
-        <h2>First-Time Admin Setup &amp; Launch Checklist</h2>
+        <h2>First-Time Admin Account &amp; Launch Checklist</h2>
       </div>
       <ol>
-        <li>Open your new site in a browser and click <strong>Create Account / Setup Admin</strong> in the top-right header.</li>
-        <li>Register your administrator handle and password. Enter your <code>ADMIN_PASSCODE</code> (if configured in <code>.env</code>) to claim the <strong>Admin</strong> role.</li>
-        <li>Click <strong>Admin Console</strong> in the top bar to finish configuring your site:
+        <li>Open your site in a browser. On a fresh or blank template installation with zero accounts, the header shows <strong>Create Account / Setup Admin</strong>.</li>
+        <li>Register your username handle and password, then enter your <code>ADMIN_PASSCODE</code> (if configured in <code>.env</code>) to claim the <strong>Admin</strong> role.</li>
+        <li>Click <strong>Admin Console</strong> in the top bar and configure your site in under 5 minutes:
           <ul>
-            <li><strong>Branding &amp; Ad Slots:</strong> Customize the site name, tagline, logo, and optional banner/hero ad placements.</li>
-            <li><strong>Link Policy:</strong> Add or remove approved host domains (e.g., <code>youtube.com</code>, <code>voe.sx</code>, etc.) and adjust per-title / per-user link limits.</li>
-            <li><strong>Catalog Sync (TVMaze / TMDB):</strong> Sync upcoming episodes and full movie/TV indexes into the local SQLite database.</li>
-            <li><strong>Member Roles:</strong> Promote trusted members to <strong>Approved Submitter</strong> (links auto-verified + Team Chat access) or <strong>Moderator</strong> (can verify/reject links and moderate chat).</li>
-            <li><strong>Member Chat:</strong> Signed-in users automatically see the Member Chat box above the catalog; Admins have a <strong>Clear Chat</strong> button in its header.</li>
+            <li><strong>Site Branding:</strong> Set your site title, custom square/header logo URL, hero eyebrow/headline/description, and footer note.</li>
+            <li><strong>Link Policy:</strong> Review the default approved host domains (<code>asiastreampro.com</code>, <code>voe.sx</code>, <code>youtube.com</code>, <code>streamcash.to</code>, <code>mixdrop.ag</code>, <code>byseraguci.com</code>), add/remove domains, and set per-title and per-user link limits.</li>
+            <li><strong>Ad Slots (Optional):</strong> Configure up to 3 built-in ad placements: <em>Hero Top Right</em>, <em>Detail Modal (320×100)</em>, and <em>Live TV Banner (728×90)</em>.</li>
           </ul>
         </li>
       </ol>
     </section>
 
-    <!-- 7. Backups & Maintenance -->
-    <section class="section" id="maintenance">
+    <!-- 07. Complete Feature Guide -->
+    <section class="section" id="features">
       <div class="section-header">
         <span class="step-num">07</span>
-        <h2>Backups, Restoring &amp; Updating</h2>
+        <h2>Complete Platform Feature Reference</h2>
       </div>
-      <h3>Option 1: One-Click Backup &amp; Restore in Admin Console</h3>
+
+      <h3>1. User Roles &amp; Permissions (4-Tier RBAC)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Role</th>
+            <th>Capabilities &amp; Access</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Admin</strong></td>
+            <td>Full access to all 10 Admin Console tabs (Verification Queue, Reports, Members, Policy, Branding, Ad Slots, Live TV, TVMaze Sync, TMDB Movies, Backup &amp; Restore), Team Chat, Member Chat (+ <strong>Clear Chat</strong> button), Forum moderation, and link/title deletion.</td>
+          </tr>
+          <tr>
+            <td><strong>Moderator</strong></td>
+            <td>Can approve or reject pending links, delete links, dismiss/resolve community reports, pin/lock/delete Forum threads, and delete individual messages in Team Chat and Member Chat.</td>
+          </tr>
+          <tr>
+            <td><strong>Approved Submitter</strong></td>
+            <td>Links submitted to allowed domains are <strong>automatically Verified</strong> immediately without waiting in the review queue. Also unlocks access to the private <strong>Team Chat</strong> tab.</td>
+          </tr>
+          <tr>
+            <td><strong>Submitter / Guest</strong></td>
+            <td><strong>Signed-in Submitters</strong> can submit links and custom titles (enter Pending review), upvote links, post/reply in the Forum, use the main-screen <strong>Member Chat</strong>, and view profiles. <strong>Guests</strong> can browse catalogs, click verified links, report broken links, watch Live TV, and read the Forum (cannot see or type in Member Chat or Team Chat).</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>2. Catalog, Title Detail Modal, Click Tracking &amp; Profiles</h3>
+      <div class="grid-3">
+        <div class="card">
+          <strong>Movies &amp; TV Shows Tabs</strong>
+          <p>Server-paginated SQLite browsing with instant search, genre filters, and sorting by <em>Featured</em>, <em>Newest</em>, <em>Highest Rated</em>, or <em>Most Links</em>.</p>
+        </div>
+        <div class="card">
+          <strong>Season &amp; Episode Links</strong>
+          <p>TV series modals support both whole-series links and per-season/episode link grouping with TMDB/TVMaze episode lookup.</p>
+        </div>
+        <div class="card">
+          <strong>Click Counter &amp; Upvotes</strong>
+          <p>Every outbound link tracks real clicks via <code>POST /api/links/:id/click</code> and displays the click count right before the Upvote button.</p>
+        </div>
+        <div class="card">
+          <strong>Member Profiles (<code>@handle</code>)</strong>
+          <p>Click any username across links, chats, forum posts, or the top bar to open their public profile showing every link they submitted and click/vote stats.</p>
+        </div>
+        <div class="card">
+          <strong>Custom Title Submission</strong>
+          <p>Anyone signed in can click <strong>Add Movie / TV Show</strong> to add missing titles manually (with optional TMDB/TVMaze auto-fill) alongside a link.</p>
+        </div>
+        <div class="card">
+          <strong>Verification Queue Filters</strong>
+          <p>Admins and Moderators can search, sort (Newest, Oldest, Title A–Z/Z–A, Domain, Author, Most Clicks), filter by domain/type, and paginate 50 links at a time.</p>
+        </div>
+      </div>
+
+      <h3>3. Community, Live Streams, Chats &amp; Interface</h3>
+      <div class="grid-3">
+        <div class="card">
+          <strong>Member Chat (Main Screen)</strong>
+          <p>Located directly above <em>Movies &amp; Television Catalog</em>. Strictly visible and writable only to signed-in members, with Admin <strong>Clear Chat</strong> confirmation.</p>
+        </div>
+        <div class="card">
+          <strong>Team Chat (Staff &amp; Approved)</strong>
+          <p>Private tab inside the catalog bar exclusively for Admins, Moderators, and Approved Submitters, complete with live member roster.</p>
+        </div>
+        <div class="card">
+          <strong>TV Episode Countdown</strong>
+          <p>Tracks upcoming broadcast and streaming airings from TVMaze with live countdown timers and <em>All / TV / Web</em> + <em>Popular</em> filters.</p>
+        </div>
+        <div class="card">
+          <strong>Live TV (3×3 Player Grid)</strong>
+          <p>Plays <code>.m3u8</code> (HLS) and <code>.ts</code> (MPEG-TS) live streams via HLS.js / mpegts.js with single-add or bulk playlist import in Admin Console.</p>
+        </div>
+        <div class="card">
+          <strong>Community Forum</strong>
+          <p>Discussion boards for <em>General</em>, <em>TV</em>, <em>Movies</em>, and <em>Live TV</em> with guest read access, member posting/replies, and Moderator pin/lock controls.</p>
+        </div>
+        <div class="card">
+          <strong>Light / Dark Switch &amp; Online Count</strong>
+          <p>Header switch next to <em>Submit Link</em> toggles Light/Dark themes cleanly (persisted in <code>localStorage</code>), alongside a live visitor presence counter.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 08. Updating Movie & TV Catalogs -->
+    <section class="section" id="catalog-updates">
+      <div class="section-header">
+        <span class="step-num">08</span>
+        <h2>How to Update &amp; Sync the Movie and TV Show Catalogs</h2>
+      </div>
       <p>
-        Open <strong>Admin Console &rarr; Backup &amp; Restore</strong> to export a complete JSON snapshot of your entire site (users, links, votes, settings, branding, ads, forum threads, team chat, member chat, live TV channels, and synced catalog) and restore it anytime on the same or a new server.
+        CineArchive stores synced Movies and TV Shows locally inside SQLite so visitors get instant search, genre filtering, and pagination without hitting external API rate limits. You can update the catalog anytime from the <strong>Admin Console</strong>.
       </p>
+
+      <h3>A. Updating TV Shows (TVMaze — No API Key Required)</h3>
+      <p>
+        TVMaze's public paginated index works out of the box with zero configuration (~250 TV shows per page):
+      </p>
+      <ol>
+        <li>Sign in as <strong>Admin</strong> and open <strong>Admin Console &rarr; TVMaze Sync</strong>.</li>
+        <li>Choose the sync mode you need:
+          <ul>
+            <li><strong>Sync All TVMaze Shows:</strong> Runs a background worker through every TVMaze page until the complete global TV index is stored locally.</li>
+            <li><strong>Sync Next 20 Pages (~5,000 shows):</strong> Ideal for incremental updates from your last saved page position.</li>
+            <li><strong>Restart from Page 0:</strong> Re-scans from page 0 to refresh ratings, summaries, posters, and newly added series.</li>
+            <li><strong>Stop Background Sync:</strong> Pauses cleanly at any time while keeping all already-synced shows.</li>
+          </ul>
+        </li>
+        <li><strong>Targeted Batch Import:</strong> To add specific shows immediately without running a full sync, paste TVMaze show URLs (e.g. <code>https://www.tvmaze.com/shows/82/game-of-thrones</code>), API page URLs (<code>https://api.tvmaze.com/shows?page=5</code>), or numeric TVMaze IDs (one per line) into the <strong>Batch Import</strong> box and click <strong>Import TVMaze URLs</strong>.</li>
+      </ol>
+
+      <h3>B. Updating Movies (TMDB — Requires Free <code>TMDB_API_KEY</code>)</h3>
+      <p>
+        TMDB movie syncing requires a free API key (v3) or Read Access Token (v4) from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer">themoviedb.org/settings/api</a>:
+      </p>
+      <ol>
+        <li>Add <code>TMDB_API_KEY=your_key_here</code> to your server's <code>.env</code> file and restart the service:
+          <div class="code-wrap">
+            <div class="code-bar">
+              <span>bash</span>
+              <button type="button" class="copy-btn" data-copy>Copy</button>
+            </div>
+            <pre><code>sudo systemctl restart cinearchive</code></pre>
+          </div>
+        </li>
+        <li>Open <strong>Admin Console &rarr; TMDB Movies</strong> and select an update option:
+          <ul>
+            <li><strong>Sync Popular Movies (Up to 10,000):</strong> Quickly pulls the top 500 pages (~10,000 trending/popular films) into SQLite.</li>
+            <li><strong>Sync All Movies by Year (2026 &rarr; 1900):</strong> Walks year-by-year backward from the current year down to 1900 for a deep archival film database.</li>
+            <li><strong>Sync Next 50 Pages (~1,000):</strong> Advances 50 pages from your current checkpoint—great for periodic updates of new releases.</li>
+            <li><strong>Restart:</strong> Resets the TMDB cursor back to page 1 (for example, to pull newly released 2026 films).</li>
+          </ul>
+        </li>
+        <li><strong>Batch Import Specific Movies:</strong> Paste TMDB movie URLs (e.g. <code>https://www.themoviedb.org/movie/550-fight-club</code>) or numeric TMDB movie IDs one per line and click <strong>Import TMDB Movies</strong>.</li>
+      </ol>
+
+      <h3>C. Refreshing Live Featured Cache, TV Countdown &amp; Manual Titles</h3>
+      <ul>
+        <li><strong>Refresh API Catalog button</strong> (next to <em>Movies &amp; Television Catalog</em>): Forces an immediate refresh of the featured API showcase cache.</li>
+        <li><strong>Refresh Countdown button</strong> (inside the <em>TV Countdown</em> tab): Fetches the latest 24-hour TVMaze episode broadcast schedule.</li>
+        <li><strong>Add Movie / TV Show button</strong>: Lets you manually insert any custom movie or TV series directly into the community catalog at any time.</li>
+      </ul>
+
+      <div class="callout-ok">
+        <strong>Safe Re-Syncing:</strong> Both TVMaze and TMDB sync workers use SQLite upserts keyed by <code>media_key</code>. Updating catalogs never deletes existing community links, click counts, or votes attached to those titles.
+      </div>
+    </section>
+
+    <!-- 09. Backups, Packaging & Updates -->
+    <section class="section" id="backups-maintenance">
+      <div class="section-header">
+        <span class="step-num">09</span>
+        <h2>Site Backups, Blank Buyer Packaging &amp; Code Updates</h2>
+      </div>
+
+      <h3>Option 1: In-App Full Site Backup &amp; Restore (Recommended)</h3>
+      <p>
+        Open <strong>Admin Console &rarr; Backup &amp; Restore</strong>:
+      </p>
+      <ul>
+        <li><strong>Create Backup:</strong> Choose whether to include the synced Movie/TV catalog inside the export (check for full portability across servers, or uncheck for a smaller fast backup of accounts, links, votes, settings, branding, ads, forum, chats, and Live TV channels) and click <strong>Download Site Backup</strong> to save a <code>.json</code> snapshot.</li>
+        <li><strong>Restore Backup:</strong> Upload any saved <code>.json</code> backup file to inspect exact record counts before clicking <strong>Restore This Backup &rarr; Confirm Full Restore</strong>. Restores run inside a single atomic SQLite transaction.</li>
+      </ul>
 
       <h3>Option 2: Direct SQLite Database File Backup</h3>
       <p>
-        All persistent data lives inside the SQLite database file (default <code>./data/cinearchive.db</code>). Always back up safely using SQLite's online backup or while the service is stopped:
+        Because SQLite runs in WAL mode, stop the service briefly before copying <code>data/cinearchive.db</code> so pending WAL transactions are cleanly checkpointed:
       </p>
       <div class="code-wrap">
         <div class="code-bar">
           <span>bash</span>
           <button type="button" class="copy-btn" data-copy>Copy</button>
         </div>
-        <pre><code># Safe copy while stopped:
-sudo systemctl stop cinearchive
+        <pre><code>sudo systemctl stop cinearchive
 cp /var/www/cinearchive/data/cinearchive.db /var/backups/cinearchive-$(date +%F).db
 sudo systemctl start cinearchive</code></pre>
       </div>
 
-      <h3>Updating After Code Changes</h3>
+      <h3>Creating a Clean Blank Template Install Package (Catalog Only)</h3>
+      <p>
+        If you are packaging CineArchive to deploy or sell to another owner with all users, passwords, API keys, links, and custom settings wiped—while keeping 100% of your synced Movies &amp; TV Shows database intact—run:
+      </p>
+      <div class="code-wrap">
+        <div class="code-bar">
+          <span>bash (run inside project directory)</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>npm run package:template</code></pre>
+      </div>
+      <p>
+        This outputs a clean folder at <code>release/cinearchive-template/</code> and a compressed archive at <code>release/cinearchive-template.tar.gz</code> with zero <code>.env</code> secrets and a freshly compacted <code>data/cinearchive.db</code> ready for a new Admin setup.
+      </p>
+
+      <h3>Updating Code on Your Server</h3>
       <div class="code-wrap">
         <div class="code-bar">
           <span>bash</span>
@@ -761,7 +1005,7 @@ sudo systemctl restart cinearchive</code></pre>
     </section>
 
     <footer>
-      CineArchive Self-Hosted Documentation &mdash; Ready for Local &amp; Production Deployment
+      CineArchive Self-Hosted Documentation &mdash; Complete Installation, Feature &amp; Catalog Reference
     </footer>
   </main>
 
