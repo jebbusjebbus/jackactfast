@@ -15,12 +15,15 @@ import type {
   LiveTvChannelRecord,
   MediaLinkRecord,
   MediaType,
+  MemberChatMessageRecord,
   MemberProfileRecord,
   MemberRole,
   SiteBrandingRecord,
   SubmittedTitleRecord,
   CountdownShowFilter,
   CountdownSourceFilter,
+  SiteBackupPayload,
+  SiteBackupSummary,
   TeamMemberSummary,
   TeamMessageRecord,
   TmdbSyncStatus,
@@ -949,5 +952,137 @@ export async function deleteTeamMessage(
     }
   );
 }
+
+export async function fetchBackupSummary(
+  token: string
+): Promise<SiteBackupSummary> {
+  const res = await apiRequest<{ counts: SiteBackupSummary }>(
+    '/api/admin/backup/summary',
+    { token }
+  );
+  return res.counts;
+}
+
+export async function downloadSiteBackup(
+  token: string,
+  includeCatalog: boolean
+): Promise<{
+  blob: Blob;
+  filename: string;
+  sizeBytes: number;
+}> {
+  const res = await fetch(
+    `/api/admin/backup?includeCatalog=${includeCatalog ? '1' : '0'}`,
+    {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+    }
+  );
+
+  if (!res.ok) {
+    const errData = (await res.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+    const msg =
+      typeof errData['error'] === 'string'
+        ? errData['error']
+        : `Backup download failed (${res.status})`;
+    throw new Error(msg);
+  }
+
+  const blob = await res.blob();
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = disposition.match(/filename="?([a-zA-Z0-9._-]+)"?/);
+  const now = new Date();
+  const stamp = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+    '-',
+    String(now.getHours()).padStart(2, '0'),
+    String(now.getMinutes()).padStart(2, '0'),
+  ].join('');
+  const filename = match?.[1] || `cinearchive-backup-${stamp}.json`;
+
+  return {
+    blob,
+    filename,
+    sizeBytes: blob.size,
+  };
+}
+
+export async function restoreSiteBackup(
+  token: string,
+  backup: SiteBackupPayload
+): Promise<{
+  ok: boolean;
+  counts: SiteBackupSummary;
+  catalogRestored: boolean;
+  sessionValid: boolean;
+}> {
+  return apiRequest<{
+    ok: boolean;
+    counts: SiteBackupSummary;
+    catalogRestored: boolean;
+    sessionValid: boolean;
+  }>('/api/admin/backup/restore', {
+    method: 'POST',
+    token,
+    body: backup,
+  });
+}
+
+export async function fetchMemberChatMessages(
+  token: string
+): Promise<MemberChatMessageRecord[]> {
+  const res = await apiRequest<{ messages: MemberChatMessageRecord[] }>(
+    '/api/member-chat',
+    { token }
+  );
+  return res.messages;
+}
+
+export async function createMemberChatMessage(
+  token: string,
+  body: string
+): Promise<MemberChatMessageRecord> {
+  const res = await apiRequest<{ message: MemberChatMessageRecord }>(
+    '/api/member-chat',
+    {
+      method: 'POST',
+      token,
+      body: { body },
+    }
+  );
+  return res.message;
+}
+
+export async function deleteMemberChatMessage(
+  token: string,
+  messageId: string
+): Promise<void> {
+  await apiRequest<{ ok: boolean }>(
+    `/api/member-chat/${encodeURIComponent(messageId)}`,
+    {
+      method: 'DELETE',
+      token,
+    }
+  );
+}
+
+export async function clearMemberChatMessages(token: string): Promise<void> {
+  await apiRequest<{ ok: boolean }>('/api/member-chat', {
+    method: 'DELETE',
+    token,
+  });
+}
+
+
 
 

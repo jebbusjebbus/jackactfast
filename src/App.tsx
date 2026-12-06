@@ -80,6 +80,7 @@ import { TvCountdownSection } from './components/TvCountdownSection';
 import { LiveTvSection } from './components/LiveTvSection';
 import { ForumSection } from './components/ForumSection';
 import { TeamChatSection } from './components/TeamChatSection';
+import { MemberChatBox } from './components/MemberChatBox';
 import { TitleDetailModal } from './components/TitleDetailModal';
 import { SubmitModal } from './components/SubmitModal';
 import { ModerationConsoleModal } from './components/ModerationConsoleModal';
@@ -235,6 +236,7 @@ export default function App() {
     | 'livetv'
     | 'tvmaze'
     | 'tmdb'
+    | 'backup'
   >('queue');
   const [moderationAdSlot, setModerationAdSlot] =
     useState<AdSlotId>('hero_top_right');
@@ -1565,6 +1567,18 @@ export default function App() {
           className="bg-white/45 dark:bg-zinc-900/20 border-b border-zinc-200 dark:border-zinc-800/90 py-12 lg:py-16"
         >
           <div className="max-w-[1440px] mx-auto px-6 lg:px-10">
+            {user && authToken && (
+              <div className="mb-8">
+                <MemberChatBox
+                  user={user}
+                  role={currentRole}
+                  authToken={authToken}
+                  isAdmin={isAdmin}
+                  onOpenUserProfile={(handle) => setProfileModalHandle(handle)}
+                  onToast={showToast}
+                />
+              </div>
+            )}
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
               <div>
                 <h2 className="font-serif text-2xl lg:text-3xl font-semibold text-zinc-950 dark:text-zinc-50 tracking-tight">
@@ -2246,6 +2260,33 @@ export default function App() {
         liveTvAd={liveTvAd}
         liveTvChannels={liveTvChannels}
         onCatalogRefresh={() => loadCatalog(true)}
+        onBackupRestored={async ({ sessionValid }) => {
+          if (!sessionValid) {
+            setAuthToken(null);
+            setUser(null);
+            setUserLinkCount(0);
+            setAllMembers([]);
+            setLinkReports([]);
+            setModerationOpen(false);
+            await Promise.all([
+              refreshAuthStatus(),
+              refreshCommunity(null),
+              loadCatalog(true),
+            ]);
+            showToast(
+              'Site backup restored. Please log in with an admin account from the restored backup.'
+            );
+            openAuthModal('login');
+            return;
+          }
+          await Promise.all([
+            refreshAuthStatus(),
+            refreshCommunity(authToken),
+            refreshMembers(authToken),
+            loadCatalog(true),
+          ]);
+          showToast('Site backup restored successfully.');
+        }}
         onClose={() => setModerationOpen(false)}
         onModerateLink={handleModerateLink}
         onDeleteLink={handleDeleteLink}

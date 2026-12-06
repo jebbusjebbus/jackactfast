@@ -308,4 +308,42 @@ export interface TeamMemberSummary {
   createdAt: number;
 }
 
+export interface SiteBackupSummary {
+  users: number;
+  linkSettings: number;
+  siteBranding: number;
+  adSlots: number;
+  submittedTitles: number;
+  mediaLinks: number;
+  linkVotes: number;
+  linkReports: number;
+  liveTvChannels: number;
+  forumThreads: number;
+  forumReplies: number;
+  teamMessages: number;
+  tvMazeCatalog: number;
+  tmdbMovieCatalog: number;
+}
+
+export interface SiteBackupPayload {
+  format: 'cinearchive-backup';
+  version: 1;
+  createdAt: number;
+  siteTitle?: string;
+  includeCatalog?: boolean;
+  counts?: Partial<SiteBackupSummary>;
+  tables: Record<string, unknown>;
+}
+
+export interface MemberChatMessageRecord {
+  id: string;
+  body: string;
+  authorId: string;
+  authorHandle: string;
+  authorRole: MemberRole;
+  createdAt: number;
+}
+
+
+
 

@@ -2501,6 +2501,724 @@ function getTeamMessageCount(): number {
   return Number(row?.cnt ?? 0);
 }
 
+function formatMemberChatRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    body: String(row.body || ''),
+    authorId: String(row.author_id || ''),
+    authorHandle: String(row.author_handle || 'Member'),
+    authorRole: String(
+      row.current_role || row.author_role || 'submitter'
+    ) as MemberRole,
+    createdAt: Number(row.created_at || 0),
+  };
+}
+
+function listMemberChatMessages(limit = 100) {
+  const rows = db
+    .prepare(
+      `SELECT mc.*, u.role AS current_role
+       FROM member_chat_messages mc
+       LEFT JOIN users u ON u.id = mc.author_id
+       ORDER BY mc.created_at DESC
+       LIMIT ?`
+    )
+    .all(limit) as Array<Record<string, unknown>>;
+  return rows.reverse().map(formatMemberChatRow);
+}
+
+function getTableCount(tableName: string): number {
+  const row = db
+    .prepare(`SELECT COUNT(*) AS cnt FROM ${tableName}`)
+    .get() as { cnt: number } | undefined;
+  return Number(row?.cnt ?? 0);
+}
+
+function getBackupSummary() {
+  return {
+    users: getTableCount('users'),
+    linkSettings: getTableCount('link_settings'),
+    siteBranding: getTableCount('site_branding'),
+    adSlots: getTableCount('ad_slots'),
+    submittedTitles: getTableCount('submitted_titles'),
+    mediaLinks: getTableCount('media_links'),
+    linkVotes: getTableCount('link_votes'),
+    linkReports: getTableCount('link_reports'),
+    liveTvChannels: getTableCount('live_tv_channels'),
+    forumThreads: getTableCount('forum_threads'),
+    forumReplies: getTableCount('forum_replies'),
+    teamMessages: getTableCount('team_messages'),
+    tvMazeCatalog: getTableCount('tvmaze_catalog'),
+    tmdbMovieCatalog: getTableCount('tmdb_movie_catalog'),
+  };
+}
+
+function buildSiteBackupPayload(includeCatalog: boolean) {
+  const counts = getBackupSummary();
+  const branding = getSiteBranding();
+  const tables: Record<string, unknown> = {
+    users: db.prepare('SELECT * FROM users').all(),
+    link_settings: db.prepare('SELECT * FROM link_settings').all(),
+    site_branding: db.prepare('SELECT * FROM site_branding').all(),
+    ad_slots: db.prepare('SELECT * FROM ad_slots').all(),
+    submitted_titles: db.prepare('SELECT * FROM submitted_titles').all(),
+    media_links: db.prepare('SELECT * FROM media_links').all(),
+    link_votes: db.prepare('SELECT * FROM link_votes').all(),
+    link_reports: db.prepare('SELECT * FROM link_reports').all(),
+    live_tv_channels: db.prepare('SELECT * FROM live_tv_channels').all(),
+    forum_threads: db.prepare('SELECT * FROM forum_threads').all(),
+    forum_replies: db.prepare('SELECT * FROM forum_replies').all(),
+    team_messages: db.prepare('SELECT * FROM team_messages').all(),
+    member_chat_messages: db.prepare('SELECT * FROM member_chat_messages').all(),
+  };
+
+  if (includeCatalog) {
+    tables.tvmaze_catalog = db.prepare('SELECT * FROM tvmaze_catalog').all();
+    tables.tvmaze_sync_state = db.prepare('SELECT * FROM tvmaze_sync_state').all();
+    tables.tmdb_movie_catalog = db
+      .prepare('SELECT * FROM tmdb_movie_catalog')
+      .all();
+    tables.tmdb_sync_state = db.prepare('SELECT * FROM tmdb_sync_state').all();
+  }
+
+  return {
+    format: 'cinearchive-backup' as const,
+    version: 1 as const,
+    createdAt: Date.now(),
+    siteTitle: branding.siteTitle || 'CineArchive',
+    includeCatalog,
+    counts,
+    tables,
+  };
+}
+
+function asBackupStr(val: unknown, maxLen: number, fallback = ''): string {
+  if (typeof val !== 'string') return fallback;
+  return val.slice(0, maxLen);
+}
+
+function asBackupInt(val: unknown, fallback = 0): number {
+  const num = Number(val);
+  return Number.isFinite(num) ? Math.trunc(num) : fallback;
+}
+
+function asBackupNullableInt(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const num = Number(val);
+  return Number.isInteger(num) ? num : null;
+}
+
+function asBackupNullableFloat(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const num = Number(val);
+  return Number.isFinite(num) ? num : null;
+}
+
+function restoreSiteBackupPayload(payload: unknown): {
+  counts: ReturnType<typeof getBackupSummary>;
+  catalogRestored: boolean;
+} {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new Error('VALIDATION:Backup file must be a JSON object.');
+  }
+  const obj = payload as Record<string, unknown>;
+  if (obj.format !== 'cinearchive-backup' || obj.version !== 1) {
+    throw new Error(
+      'VALIDATION:Unrecognized backup format. Expected a CineArchive v1 backup file.'
+    );
+  }
+  if (!obj.tables || typeof obj.tables !== 'object' || Array.isArray(obj.tables)) {
+    throw new Error('VALIDATION:Backup file is missing the tables payload.');
+  }
+
+  const tables = obj.tables as Record<string, unknown>;
+  const rawUsers = Array.isArray(tables.users) ? tables.users : [];
+  if (rawUsers.length === 0) {
+    throw new Error(
+      'VALIDATION:Backup must contain at least one user account.'
+    );
+  }
+
+  const validatedUsers: Array<{
+    id: string;
+    handle: string;
+    handle_lower: string;
+    password_hash: string;
+    role: MemberRole;
+    created_at: number;
+    updated_at: number;
+  }> = [];
+  const seenUserIds = new Set<string>();
+  const seenHandlesLower = new Set<string>();
+  let hasAdmin = false;
+
+  for (const item of rawUsers) {
+    if (!item || typeof item !== 'object') {
+      throw new Error('VALIDATION:Invalid user entry in backup.');
+    }
+    const r = item as Record<string, unknown>;
+    const id = asBackupStr(r.id, 128).trim();
+    const handle = asBackupStr(r.handle, 64).trim();
+    const handleLower = (
+      asBackupStr(r.handle_lower, 64).trim() || handle
+    ).toLowerCase();
+    const passwordHash = asBackupStr(r.password_hash, 512).trim();
+    const role = String(r.role || 'submitter') as MemberRole;
+
+    if (!id || !handle || !handleLower || !passwordHash || !VALID_ROLES.has(role)) {
+      throw new Error('VALIDATION:Backup contains an invalid user account record.');
+    }
+    if (seenUserIds.has(id) || seenHandlesLower.has(handleLower)) {
+      throw new Error('VALIDATION:Backup contains duplicate user IDs or handles.');
+    }
+    seenUserIds.add(id);
+    seenHandlesLower.add(handleLower);
+    if (role === 'admin') hasAdmin = true;
+
+    validatedUsers.push({
+      id,
+      handle,
+      handle_lower: handleLower,
+      password_hash: passwordHash,
+      role,
+      created_at: asBackupInt(r.created_at, Date.now()),
+      updated_at: asBackupInt(r.updated_at, Date.now()),
+    });
+  }
+
+  if (!hasAdmin) {
+    throw new Error(
+      'VALIDATION:Backup must include at least one Admin account so you are not locked out.'
+    );
+  }
+
+  const hasCatalogTables =
+    Array.isArray(tables.tvmaze_catalog) ||
+    Array.isArray(tables.tmdb_movie_catalog);
+
+  withImmediateTransaction(() => {
+    // 1. Users
+    db.prepare('DELETE FROM users').run();
+    const insertUser = db.prepare(
+      `INSERT INTO users (id, handle, handle_lower, password_hash, role, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    );
+    for (const u of validatedUsers) {
+      insertUser.run(
+        u.id,
+        u.handle,
+        u.handle_lower,
+        u.password_hash,
+        u.role,
+        u.created_at,
+        u.updated_at
+      );
+    }
+
+    // 2. Link Settings
+    if (Array.isArray(tables.link_settings) && tables.link_settings.length > 0) {
+      db.prepare('DELETE FROM link_settings').run();
+      const insertSettings = db.prepare(
+        `INSERT INTO link_settings (id, allowed_domains, max_links_per_title, max_links_per_user, updated_by, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      );
+      for (const item of tables.link_settings) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        const id = asBackupStr(r.id, 64).trim() || 'global';
+        const allowedDomains = Array.isArray(r.allowed_domains)
+          ? JSON.stringify(r.allowed_domains)
+          : asBackupStr(
+              r.allowed_domains,
+              20000,
+              JSON.stringify(DEFAULT_ALLOWED_DOMAINS)
+            );
+        insertSettings.run(
+          id,
+          allowedDomains,
+          Math.max(1, Math.min(50, asBackupInt(r.max_links_per_title, 5))),
+          Math.max(1, Math.min(500, asBackupInt(r.max_links_per_user, 15))),
+          asBackupStr(r.updated_by, 128, 'system'),
+          asBackupInt(r.updated_at, Date.now())
+        );
+      }
+    }
+
+    // 3. Site Branding
+    if (Array.isArray(tables.site_branding) && tables.site_branding.length > 0) {
+      db.prepare('DELETE FROM site_branding').run();
+      const insertBranding = db.prepare(
+        `INSERT INTO site_branding (
+           id, site_title, site_logo_url, hero_eyebrow, hero_headline,
+           hero_description, footer_text, updated_by, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const item of tables.site_branding) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        insertBranding.run(
+          asBackupStr(r.id, 64).trim() || 'global',
+          asBackupStr(r.site_title, 80, 'CineArchive'),
+          asBackupStr(r.site_logo_url, 600, '/src/assets/images/site_logo.jpg'),
+          asBackupStr(r.hero_eyebrow, 100),
+          asBackupStr(r.hero_headline, 160, 'Cinema and television, linked by viewers.'),
+          asBackupStr(r.hero_description, 400),
+          asBackupStr(r.footer_text, 200),
+          asBackupStr(r.updated_by, 128, 'system'),
+          asBackupInt(r.updated_at, Date.now())
+        );
+      }
+    }
+
+    // 4. Ad Slots
+    if (Array.isArray(tables.ad_slots)) {
+      db.prepare('DELETE FROM ad_slots').run();
+      const insertAd = db.prepare(
+        `INSERT INTO ad_slots (id, image_url, target_url, title, subtitle, cta_label, updated_by, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const item of tables.ad_slots) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        const id = asBackupStr(r.id, 64).trim();
+        if (!id) continue;
+        insertAd.run(
+          id,
+          asBackupStr(r.image_url, 1000),
+          asBackupStr(r.target_url, 1000),
+          asBackupStr(r.title, 140),
+          asBackupStr(r.subtitle, 240),
+          asBackupStr(r.cta_label, 60),
+          asBackupStr(r.updated_by, 128, 'system'),
+          asBackupInt(r.updated_at, 0)
+        );
+      }
+      const ensureSlot = db.prepare(
+        `INSERT OR IGNORE INTO ad_slots (
+           id, image_url, target_url, title, subtitle, cta_label, updated_by, updated_at
+         ) VALUES (?, '', '', '', '', '', 'system', 0)`
+      );
+      ensureSlot.run('hero_top_right');
+      ensureSlot.run('modal_320x100');
+      ensureSlot.run('livetv_728x90');
+    }
+
+    // 5. Submitted Titles
+    db.prepare('DELETE FROM submitted_titles').run();
+    if (Array.isArray(tables.submitted_titles)) {
+      const insertTitle = db.prepare(
+        `INSERT INTO submitted_titles (
+           id, title, media_type, release_year, genre, description, poster_url,
+           creator_or_network, source_api, external_id, author_id, author_name,
+           created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const item of tables.submitted_titles) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        const id = asBackupStr(r.id, 128).trim();
+        const title = asBackupStr(r.title, 200).trim();
+        const mediaType = r.media_type === 'tv' ? 'tv' : 'movie';
+        if (!id || !title) continue;
+        insertTitle.run(
+          id,
+          title,
+          mediaType,
+          asBackupInt(r.release_year, 2024),
+          asBackupStr(r.genre, 80, 'Drama'),
+          asBackupStr(r.description, 2000),
+          asBackupStr(r.poster_url, 1000),
+          asBackupStr(r.creator_or_network, 160),
+          asBackupStr(r.source_api, 32, 'community'),
+          asBackupStr(r.external_id, 128),
+          asBackupStr(r.author_id, 128),
+          asBackupStr(r.author_name, 64, 'Member'),
+          asBackupInt(r.created_at, Date.now()),
+          asBackupInt(r.updated_at, Date.now())
+        );
+      }
+    }
+
+    // 6. Media Links
+    db.prepare('DELETE FROM media_links').run();
+    if (Array.isArray(tables.media_links)) {
+      const insertLink = db.prepare(
+        `INSERT INTO media_links (
+           id, media_key, media_title, media_type, media_poster_url, media_year,
+           season_number, episode_number, episode_title, url, domain, link_type,
+           label, notes, verification_status, verified_by, verified_by_name,
+           moderation_note, author_id, author_name, click_count, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const item of tables.media_links) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        const id = asBackupStr(r.id, 128).trim();
+        const mediaKey = asBackupStr(r.media_key, 128).trim();
+        const url = asBackupStr(r.url, 2000).trim();
+        if (!id || !mediaKey || !url) continue;
+        const mediaType = r.media_type === 'tv' ? 'tv' : 'movie';
+        const rawLinkType = String(r.link_type || 'stream') as LinkCategory;
+        const linkType: LinkCategory = VALID_LINK_TYPES.has(rawLinkType)
+          ? rawLinkType
+          : 'stream';
+        const rawStatus = String(r.verification_status || 'pending') as VerificationStatus;
+        const status: VerificationStatus = VALID_STATUSES.has(rawStatus)
+          ? rawStatus
+          : 'pending';
+        insertLink.run(
+          id,
+          mediaKey,
+          asBackupStr(r.media_title, 200, 'Untitled'),
+          mediaType,
+          asBackupStr(r.media_poster_url, 1000),
+          asBackupInt(r.media_year, 2024),
+          asBackupNullableInt(r.season_number),
+          asBackupNullableInt(r.episode_number),
+          asBackupStr(r.episode_title, 160),
+          url,
+          asBackupStr(r.domain, 128),
+          linkType,
+          asBackupStr(r.label, 120, 'Watch Link'),
+          asBackupStr(r.notes, 500),
+          status,
+          asBackupStr(r.verified_by, 128),
+          asBackupStr(r.verified_by_name, 64),
+          asBackupStr(r.moderation_note, 300),
+          asBackupStr(r.author_id, 128),
+          asBackupStr(r.author_name, 64, 'Member'),
+          Math.max(0, asBackupInt(r.click_count, 0)),
+          asBackupInt(r.created_at, Date.now()),
+          asBackupInt(r.updated_at, Date.now())
+        );
+      }
+    }
+
+    // 7. Link Votes
+    db.prepare('DELETE FROM link_votes').run();
+    if (Array.isArray(tables.link_votes)) {
+      const insertVote = db.prepare(
+        `INSERT OR IGNORE INTO link_votes (id, link_id, author_id, created_at)
+         VALUES (?, ?, ?, ?)`
+      );
+      for (const item of tables.link_votes) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        const id = asBackupStr(r.id, 128).trim();
+        const linkId = asBackupStr(r.link_id, 128).trim();
+        const authorId = asBackupStr(r.author_id, 128).trim();
+        if (!id || !linkId || !authorId) continue;
+        insertVote.run(id, linkId, authorId, asBackupInt(r.created_at, Date.now()));
+      }
+    }
+
+    // 8. Link Reports
+    db.prepare('DELETE FROM link_reports').run();
+    if (Array.isArray(tables.link_reports)) {
+      const insertReport = db.prepare(
+        `INSERT INTO link_reports (id, link_id, reason, details, reporter_id, reporter_name, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const item of tables.link_reports) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        const id = asBackupStr(r.id, 128).trim();
+        const linkId = asBackupStr(r.link_id, 128).trim();
+        const reason = asBackupStr(r.reason, 120).trim();
+        if (!id || !linkId || !reason) continue;
+        insertReport.run(
+          id,
+          linkId,
+          reason,
+          asBackupStr(r.details, 1000),
+          asBackupStr(r.reporter_id, 128),
+          asBackupStr(r.reporter_name, 64, 'Guest'),
+          asBackupInt(r.created_at, Date.now())
+        );
+      }
+    }
+
+    // 9. Live TV Channels
+    db.prepare('DELETE FROM live_tv_channels').run();
+    if (Array.isArray(tables.live_tv_channels)) {
+      const insertChannel = db.prepare(
+        `INSERT INTO live_tv_channels (
+           id, name, stream_url, stream_format, category, logo_url, sort_order,
+           is_active, created_by, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const item of tables.live_tv_channels) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        const id = asBackupStr(r.id, 128).trim();
+        const name = asBackupStr(r.name, 120).trim();
+        const streamUrl = asBackupStr(r.stream_url, 1500).trim();
+        if (!id || !name || !streamUrl) continue;
+        const fmt =
+          r.stream_format === 'hls' || r.stream_format === 'mpegts'
+            ? r.stream_format
+            : 'auto';
+        insertChannel.run(
+          id,
+          name,
+          streamUrl,
+          fmt,
+          asBackupStr(r.category, 60, 'General'),
+          asBackupStr(r.logo_url, 1000),
+          asBackupInt(r.sort_order, 0),
+          asBackupInt(r.is_active, 1) ? 1 : 0,
+          asBackupStr(r.created_by, 128, 'system'),
+          asBackupInt(r.created_at, Date.now()),
+          asBackupInt(r.updated_at, Date.now())
+        );
+      }
+    }
+
+    // 10. Forum Threads
+    db.prepare('DELETE FROM forum_threads').run();
+    if (Array.isArray(tables.forum_threads)) {
+      const insertThread = db.prepare(
+        `INSERT INTO forum_threads (
+           id, category, title, body, author_id, author_handle, author_role,
+           is_pinned, is_locked, reply_count, last_activity_at, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const item of tables.forum_threads) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        const id = asBackupStr(r.id, 128).trim();
+        const title = asBackupStr(r.title, 200).trim();
+        const body = asBackupStr(r.body, 10000);
+        if (!id || !title) continue;
+        const cat = validateForumCategory(r.category) ?? 'General';
+        insertThread.run(
+          id,
+          cat,
+          title,
+          body,
+          asBackupStr(r.author_id, 128),
+          asBackupStr(r.author_handle, 64, 'Member'),
+          asBackupStr(r.author_role, 32, 'submitter'),
+          asBackupInt(r.is_pinned, 0) ? 1 : 0,
+          asBackupInt(r.is_locked, 0) ? 1 : 0,
+          Math.max(0, asBackupInt(r.reply_count, 0)),
+          asBackupInt(r.last_activity_at, asBackupInt(r.created_at, Date.now())),
+          asBackupInt(r.created_at, Date.now()),
+          asBackupInt(r.updated_at, Date.now())
+        );
+      }
+    }
+
+    // 11. Forum Replies
+    db.prepare('DELETE FROM forum_replies').run();
+    if (Array.isArray(tables.forum_replies)) {
+      const insertReply = db.prepare(
+        `INSERT INTO forum_replies (
+           id, thread_id, body, author_id, author_handle, author_role, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const item of tables.forum_replies) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        const id = asBackupStr(r.id, 128).trim();
+        const threadId = asBackupStr(r.thread_id, 128).trim();
+        const body = asBackupStr(r.body, 10000);
+        if (!id || !threadId || !body) continue;
+        insertReply.run(
+          id,
+          threadId,
+          body,
+          asBackupStr(r.author_id, 128),
+          asBackupStr(r.author_handle, 64, 'Member'),
+          asBackupStr(r.author_role, 32, 'submitter'),
+          asBackupInt(r.created_at, Date.now()),
+          asBackupInt(r.updated_at, Date.now())
+        );
+      }
+    }
+
+    // 12. Team Messages
+    db.prepare('DELETE FROM team_messages').run();
+    if (Array.isArray(tables.team_messages)) {
+      const insertMsg = db.prepare(
+        `INSERT INTO team_messages (
+           id, body, author_id, author_handle, author_role, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const item of tables.team_messages) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        const id = asBackupStr(r.id, 128).trim();
+        const body = asBackupStr(r.body, 4000);
+        if (!id || !body) continue;
+        const roleRaw = String(r.author_role || 'approved_submitter');
+        const safeTeamRole =
+          roleRaw === 'admin' ||
+          roleRaw === 'moderator' ||
+          roleRaw === 'approved_submitter'
+            ? roleRaw
+            : 'approved_submitter';
+        insertMsg.run(
+          id,
+          body,
+          asBackupStr(r.author_id, 128),
+          asBackupStr(r.author_handle, 64, 'Member'),
+          safeTeamRole,
+          asBackupInt(r.created_at, Date.now()),
+          asBackupInt(r.updated_at, Date.now())
+        );
+      }
+    }
+
+    // 12b. Member Chat Messages
+    if (Array.isArray(tables.member_chat_messages)) {
+      db.prepare('DELETE FROM member_chat_messages').run();
+      const insertMemberChat = db.prepare(
+        `INSERT INTO member_chat_messages (
+           id, body, author_id, author_handle, author_role, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?)`
+      );
+      for (const item of tables.member_chat_messages) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        const id = asBackupStr(r.id, 128).trim();
+        const body = asBackupStr(r.body, 1000);
+        if (!id || !body) continue;
+        const roleRaw = String(r.author_role || 'submitter') as MemberRole;
+        const safeRole = VALID_ROLES.has(roleRaw) ? roleRaw : 'submitter';
+        insertMemberChat.run(
+          id,
+          body,
+          asBackupStr(r.author_id, 128),
+          asBackupStr(r.author_handle, 64, 'Member'),
+          safeRole,
+          asBackupInt(r.created_at, Date.now())
+        );
+      }
+    }
+
+    // 13. Optional Synced TVMaze Catalog
+    if (Array.isArray(tables.tvmaze_catalog)) {
+      db.prepare('DELETE FROM tvmaze_catalog').run();
+      const insertTvMaze = db.prepare(
+        `INSERT INTO tvmaze_catalog (
+           media_key, external_id, title, title_lower, release_year, genre, genres_json,
+           rating, runtime_minutes, creator_or_network, description, poster_url,
+           external_url, weight, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const item of tables.tvmaze_catalog) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        const mediaKey = asBackupStr(r.media_key, 128).trim();
+        const title = asBackupStr(r.title, 300).trim();
+        if (!mediaKey || !title) continue;
+        insertTvMaze.run(
+          mediaKey,
+          asBackupStr(r.external_id, 128),
+          title,
+          asBackupStr(r.title_lower, 300) || title.toLowerCase(),
+          asBackupInt(r.release_year, 2024),
+          asBackupStr(r.genre, 100, 'Drama'),
+          asBackupStr(r.genres_json, 2000, '["Drama"]'),
+          asBackupNullableFloat(r.rating),
+          asBackupNullableInt(r.runtime_minutes),
+          asBackupStr(r.creator_or_network, 200),
+          asBackupStr(r.description, 4000),
+          asBackupStr(r.poster_url, 1000),
+          asBackupStr(r.external_url, 1000),
+          asBackupInt(r.weight, 0),
+          asBackupInt(r.updated_at, Date.now())
+        );
+      }
+    }
+
+    if (Array.isArray(tables.tvmaze_sync_state) && tables.tvmaze_sync_state.length > 0) {
+      db.prepare('DELETE FROM tvmaze_sync_state').run();
+      const insertTvSync = db.prepare(
+        `INSERT INTO tvmaze_sync_state (id, next_page, completed, last_synced_at)
+         VALUES (?, ?, ?, ?)`
+      );
+      for (const item of tables.tvmaze_sync_state) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        insertTvSync.run(
+          asBackupStr(r.id, 64, 'global'),
+          Math.max(0, asBackupInt(r.next_page, 0)),
+          asBackupInt(r.completed, 0) ? 1 : 0,
+          asBackupInt(r.last_synced_at, 0)
+        );
+      }
+    }
+
+    // 14. Optional Synced TMDB Movie Catalog
+    if (Array.isArray(tables.tmdb_movie_catalog)) {
+      db.prepare('DELETE FROM tmdb_movie_catalog').run();
+      const insertTmdb = db.prepare(
+        `INSERT INTO tmdb_movie_catalog (
+           media_key, external_id, tmdb_id, title, title_lower, release_year, genre,
+           genres_json, rating, runtime_minutes, creator_or_network, description,
+           poster_url, external_url, popularity, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const item of tables.tmdb_movie_catalog) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        const mediaKey = asBackupStr(r.media_key, 128).trim();
+        const title = asBackupStr(r.title, 300).trim();
+        if (!mediaKey || !title) continue;
+        insertTmdb.run(
+          mediaKey,
+          asBackupStr(r.external_id, 128),
+          asBackupInt(r.tmdb_id, 0),
+          title,
+          asBackupStr(r.title_lower, 300) || title.toLowerCase(),
+          asBackupInt(r.release_year, 2024),
+          asBackupStr(r.genre, 100, 'Movie'),
+          asBackupStr(r.genres_json, 2000, '["Movie"]'),
+          asBackupNullableFloat(r.rating),
+          asBackupNullableInt(r.runtime_minutes),
+          asBackupStr(r.creator_or_network, 200),
+          asBackupStr(r.description, 4000),
+          asBackupStr(r.poster_url, 1000),
+          asBackupStr(r.external_url, 1000),
+          Number.isFinite(Number(r.popularity)) ? Number(r.popularity) : 0,
+          asBackupInt(r.updated_at, Date.now())
+        );
+      }
+    }
+
+    if (Array.isArray(tables.tmdb_sync_state) && tables.tmdb_sync_state.length > 0) {
+      db.prepare('DELETE FROM tmdb_sync_state').run();
+      const insertTmdbSync = db.prepare(
+        `INSERT INTO tmdb_sync_state (id, mode, current_year, next_page, completed, last_synced_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      );
+      for (const item of tables.tmdb_sync_state) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        insertTmdbSync.run(
+          asBackupStr(r.id, 64, 'global'),
+          r.mode === 'year' ? 'year' : 'popular',
+          asBackupInt(r.current_year, 2026),
+          Math.max(1, asBackupInt(r.next_page, 1)),
+          asBackupInt(r.completed, 0) ? 1 : 0,
+          asBackupInt(r.last_synced_at, 0)
+        );
+      }
+    }
+  });
+
+  catalogCache = null;
+  searchCache.clear();
+  tvEpisodesCache.clear();
+
+  return {
+    counts: getBackupSummary(),
+    catalogRestored: hasCatalogTables,
+  };
+}
+
 function getUserLinkCount(uid: string): number {
   const row = db
     .prepare('SELECT COUNT(*) AS cnt FROM media_links WHERE author_id = ?')
@@ -2719,7 +3437,15 @@ function getOnlineUserCount(now = Date.now()): number {
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '64kb' }));
+  const defaultJsonParser = express.json({ limit: '64kb' });
+  const restoreBackupJsonParser = express.json({ limit: '100mb' });
+  app.use((req, res, next) => {
+    if (req.path === '/api/admin/backup/restore') {
+      next();
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, storage: 'sqlite' });
@@ -4777,6 +5503,81 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  // Signed-in Member Lobby Chatbox (Signed-in users only; Admin can clear all)
+  app.get('/api/member-chat', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+
+    res.json({
+      messages: listMemberChatMessages(),
+    });
+  });
+
+  app.post('/api/member-chat', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+
+    const body = sanitizeText(req.body?.body, 500);
+    if (!body) {
+      res.status(400).json({ error: 'Message cannot be empty.' });
+      return;
+    }
+
+    const id = generateId('mcht');
+    const now = Date.now();
+
+    db.prepare(
+      `INSERT INTO member_chat_messages (
+         id, body, author_id, author_handle, author_role, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?)`
+    ).run(id, body, user.uid, user.handle, user.role, now);
+
+    const created = db
+      .prepare(
+        `SELECT mc.*, u.role AS current_role
+         FROM member_chat_messages mc
+         LEFT JOIN users u ON u.id = mc.author_id
+         WHERE mc.id = ?`
+      )
+      .get(id) as Record<string, unknown>;
+
+    res.status(201).json({
+      message: formatMemberChatRow(created),
+    });
+  });
+
+  app.delete('/api/member-chat', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    db.prepare('DELETE FROM member_chat_messages').run();
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/member-chat/:id', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+
+    const messageId = sanitizeText(req.params.id, 64);
+    const existing = db
+      .prepare('SELECT id, author_id FROM member_chat_messages WHERE id = ?')
+      .get(messageId) as { id: string; author_id: string } | undefined;
+
+    if (!existing) {
+      res.status(404).json({ error: 'Chat message not found.' });
+      return;
+    }
+
+    const isMod = user.role === 'moderator' || user.role === 'admin';
+    if (String(existing.author_id) !== user.uid && !isMod) {
+      res.status(403).json({ error: 'You can only delete your own messages.' });
+      return;
+    }
+
+    db.prepare('DELETE FROM member_chat_messages WHERE id = ?').run(messageId);
+    res.json({ ok: true });
+  });
+
   // Admin TVMaze Full Index Sync & URL Batch Import
   app.get('/api/admin/tvmaze/status', (req, res) => {
     const admin = requireAdmin(req, res);
@@ -5061,6 +5862,86 @@ async function startServer() {
       console.error('TMDB URL import error:', err);
       res.status(500).json({ error: 'Unable to import TMDB URLs.' });
     }
+  });
+
+  // Admin Site Backup & Restore
+  app.get('/api/admin/backup/summary', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+    res.json({ counts: getBackupSummary() });
+  });
+
+  app.get('/api/admin/backup', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+    try {
+      const includeCatalog = req.query.includeCatalog !== '0';
+      const payload = buildSiteBackupPayload(includeCatalog);
+      const d = new Date(payload.createdAt);
+      const stamp = [
+        d.getFullYear(),
+        String(d.getMonth() + 1).padStart(2, '0'),
+        String(d.getDate()).padStart(2, '0'),
+        '-',
+        String(d.getHours()).padStart(2, '0'),
+        String(d.getMinutes()).padStart(2, '0'),
+      ].join('');
+      const filename = `cinearchive-backup-${stamp}.json`;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(JSON.stringify(payload));
+    } catch (err) {
+      console.error('Site backup export error:', err);
+      res.status(500).json({ error: 'Unable to generate site backup.' });
+    }
+  });
+
+  app.post('/api/admin/backup/restore', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    if (tvMazeSyncRuntime.syncing || tmdbSyncRuntime.syncing) {
+      res.status(409).json({
+        error:
+          'Stop active TMDB or TVMaze background syncs before restoring a backup.',
+      });
+      return;
+    }
+
+    restoreBackupJsonParser(req, res, (parseErr) => {
+      if (parseErr) {
+        res.status(400).json({
+          error: 'Invalid or oversized backup JSON file (100 MB maximum).',
+        });
+        return;
+      }
+
+      try {
+        const result = restoreSiteBackupPayload(req.body);
+        const restoredAdminRow = db
+          .prepare('SELECT id, role FROM users WHERE id = ?')
+          .get(admin.uid) as { id: string; role: MemberRole } | undefined;
+        const sessionValid = Boolean(
+          restoredAdminRow && restoredAdminRow.role === 'admin'
+        );
+
+        res.json({
+          ok: true,
+          counts: result.counts,
+          catalogRestored: result.catalogRestored,
+          sessionValid,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.startsWith('VALIDATION:')) {
+          res.status(400).json({ error: msg.slice('VALIDATION:'.length) });
+          return;
+        }
+        console.error('Site backup restore error:', err);
+        res.status(500).json({ error: 'Unable to restore backup file.' });
+      }
+    });
   });
 
   // Live Movie & TV API Routes

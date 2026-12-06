@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  Download,
   ExternalLink,
   Flag,
+  HardDrive,
   Plus,
   RotateCcw,
   Search,
   ShieldCheck,
   Trash2,
+  Upload,
   X,
   XCircle,
 } from 'lucide-react';
@@ -25,6 +29,8 @@ import type {
   MemberProfileRecord,
   MemberRole,
   ReportReason,
+  SiteBackupPayload,
+  SiteBackupSummary,
   SiteBrandingRecord,
   TmdbSyncStatus,
   TvMazeSyncStatus,
@@ -42,12 +48,15 @@ import {
   REPORT_REASON_LABELS,
 } from '../lib/validation';
 import {
+  downloadSiteBackup,
+  fetchBackupSummary,
   fetchTmdbSyncStatus,
   fetchTvMazeSyncStatus,
   formatSeasonEpisodeTag,
   importTmdbUrls,
   importTvMazeUrls,
   MEMBER_ROLE_LABELS,
+  restoreSiteBackup,
   startTmdbSync,
   startTvMazeSync,
   stopTmdbSync,
@@ -65,7 +74,8 @@ interface ModerationConsoleModalProps {
     | 'ad'
     | 'livetv'
     | 'tvmaze'
-    | 'tmdb';
+    | 'tmdb'
+    | 'backup';
   initialAdSlot?: AdSlotId;
   authToken?: string | null;
   currentUserId: string;
@@ -80,6 +90,10 @@ interface ModerationConsoleModalProps {
   liveTvAd: HeroAdRecord;
   liveTvChannels: LiveTvChannelRecord[];
   onCatalogRefresh?: () => void;
+  onBackupRestored?: (result: {
+    sessionValid: boolean;
+    catalogRestored: boolean;
+  }) => Promise<void> | void;
   onClose: () => void;
   onModerateLink: (
     linkId: string,
@@ -155,6 +169,7 @@ export function ModerationConsoleModal({
   liveTvAd,
   liveTvChannels,
   onCatalogRefresh,
+  onBackupRestored,
   onClose,
   onModerateLink,
   onDeleteLink,
@@ -178,6 +193,7 @@ export function ModerationConsoleModal({
     | 'livetv'
     | 'tvmaze'
     | 'tmdb'
+    | 'backup'
   >(initialTab);
   const [statusFilter, setStatusFilter] = useState<VerificationStatus | 'all'>(
     'pending'
@@ -264,6 +280,20 @@ export function ModerationConsoleModal({
   const [liveTvBusy, setLiveTvBusy] = useState(false);
   const [liveTvNote, setLiveTvNote] = useState<string | null>(null);
 
+  // Site Backup & Restore state
+  const [backupSummary, setBackupSummary] = useState<SiteBackupSummary | null>(
+    null
+  );
+  const [backupIncludeCatalog, setBackupIncludeCatalog] = useState(true);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupNote, setBackupNote] = useState<string | null>(null);
+  const [restoreFileName, setRestoreFileName] = useState('');
+  const [restorePreview, setRestorePreview] = useState<SiteBackupPayload | null>(
+    null
+  );
+  const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
@@ -273,6 +303,8 @@ export function ModerationConsoleModal({
       setTvMazeNote(null);
       setTmdbNote(null);
       setLiveTvNote(null);
+      setBackupNote(null);
+      setRestoreConfirmOpen(false);
     }
   }, [isOpen, initialTab, initialAdSlot]);
 
@@ -354,6 +386,23 @@ export function ModerationConsoleModal({
     return () => {
       cancelled = true;
       clearInterval(timer);
+    };
+  }, [isOpen, authToken, currentRole, activeTab]);
+
+  useEffect(() => {
+    if (!isOpen || !authToken || currentRole !== 'admin' || activeTab !== 'backup') {
+      return;
+    }
+    let cancelled = false;
+    fetchBackupSummary(authToken)
+      .then((counts) => {
+        if (!cancelled) setBackupSummary(counts);
+      })
+      .catch(() => {
+        // Ignore transient summary errors
+      });
+    return () => {
+      cancelled = true;
     };
   }, [isOpen, authToken, currentRole, activeTab]);
 
@@ -958,6 +1007,21 @@ export function ModerationConsoleModal({
                     }`}
                   >
                     TMDB Movies
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('backup');
+                      setError(null);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      activeTab === 'backup'
+                        ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs dark:shadow-none'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
+                    }`}
+                  >
+                    <HardDrive className="w-3.5 h-3.5" aria-hidden="true" />
+                    Backup &amp; Restore
                   </button>
                 </>
               )}
@@ -2743,6 +2807,368 @@ export function ModerationConsoleModal({
                         </div>
                       );
                     })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Tab: Site Backup & Restore (Admin Only) */}
+          {isAdmin && activeTab === 'backup' && (
+            <div className="space-y-6">
+              <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-4 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-100">
+                      Current Site Snapshot
+                    </h3>
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
+                      Exports accounts, roles, submitted titles, verified/pending links, click counts, votes, reports, Live TV streams, forum discussions, team chat messages, branding, ad slots, and link rules into a single portable JSON file.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3">
+                    <p className="text-zinc-500 dark:text-zinc-400">Accounts</p>
+                    <p className="font-mono text-base font-semibold tabular-nums text-zinc-950 dark:text-zinc-100 mt-0.5">
+                      {(backupSummary?.users ?? members.length).toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3">
+                    <p className="text-zinc-500 dark:text-zinc-400">Media Links</p>
+                    <p className="font-mono text-base font-semibold tabular-nums text-zinc-950 dark:text-zinc-100 mt-0.5">
+                      {(backupSummary?.mediaLinks ?? links.length).toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3">
+                    <p className="text-zinc-500 dark:text-zinc-400">
+                      Live TV &amp; Forum
+                    </p>
+                    <p className="font-mono text-base font-semibold tabular-nums text-zinc-950 dark:text-zinc-100 mt-0.5">
+                      {(
+                        (backupSummary?.liveTvChannels ?? liveTvChannels.length) +
+                        (backupSummary?.forumThreads ?? 0) +
+                        (backupSummary?.forumReplies ?? 0)
+                      ).toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3">
+                    <p className="text-zinc-500 dark:text-zinc-400">
+                      Synced Catalog
+                    </p>
+                    <p className="font-mono text-base font-semibold tabular-nums text-zinc-950 dark:text-zinc-100 mt-0.5">
+                      {(
+                        (backupSummary?.tmdbMovieCatalog ?? 0) +
+                        (backupSummary?.tvMazeCatalog ?? 0)
+                      ).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+
+                <label className="flex items-start gap-2.5 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={backupIncludeCatalog}
+                    onChange={(e) => setBackupIncludeCatalog(e.target.checked)}
+                    className="mt-0.5 accent-blue-600 cursor-pointer"
+                  />
+                  <span>
+                    Include synced TMDB &amp; TVMaze movie/TV catalog cache (
+                    {(backupSummary?.tmdbMovieCatalog ?? 0).toLocaleString()} movies ·{' '}
+                    {(backupSummary?.tvMazeCatalog ?? 0).toLocaleString()} shows). Keep checked for a complete restore, or uncheck for a small essentials-only backup.
+                  </span>
+                </label>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <button
+                    type="button"
+                    disabled={backupBusy || restoreBusy || !authToken}
+                    onClick={async () => {
+                      if (!authToken) return;
+                      setBackupBusy(true);
+                      setError(null);
+                      setBackupNote(null);
+                      try {
+                        const { blob, filename, sizeBytes } =
+                          await downloadSiteBackup(authToken, backupIncludeCatalog);
+                        const objectUrl = URL.createObjectURL(blob);
+                        const linkEl = document.createElement('a');
+                        linkEl.href = objectUrl;
+                        linkEl.download = filename;
+                        document.body.appendChild(linkEl);
+                        linkEl.click();
+                        linkEl.remove();
+                        setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+                        const kb = Math.max(1, Math.round(sizeBytes / 1024));
+                        const sizeLabel =
+                          kb >= 1024
+                            ? `${(kb / 1024).toFixed(1)} MB`
+                            : `${kb.toLocaleString()} KB`;
+                        setBackupNote(
+                          `Backup created and downloaded as ${filename} (${sizeLabel}).`
+                        );
+                      } catch (err) {
+                        setError(
+                          err instanceof Error
+                            ? err.message
+                            : 'Unable to create site backup.'
+                        );
+                      } finally {
+                        setBackupBusy(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" aria-hidden="true" />
+                    {backupBusy ? 'Creating Backup...' : 'Download Site Backup'}
+                  </button>
+                </div>
+              </div>
+
+              {backupNote && (
+                <div className="flex items-start gap-2.5 text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 p-3">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{backupNote}</span>
+                </div>
+              )}
+
+              {/* Restore Section */}
+              <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-4 space-y-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-100">
+                    Restore from Backup File
+                  </h3>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
+                    Select a previously downloaded <span className="font-mono">.json</span> backup file to preview its contents and restore the site in a single atomic transaction.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 dark:hover:border-zinc-400 transition-colors cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                    Choose Backup File (.json)
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      className="sr-only"
+                      disabled={restoreBusy}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        setError(null);
+                        setBackupNote(null);
+                        setRestoreConfirmOpen(false);
+                        try {
+                          const raw = await file.text();
+                          const parsed = JSON.parse(raw) as SiteBackupPayload;
+                          if (
+                            !parsed ||
+                            parsed.format !== 'cinearchive-backup' ||
+                            parsed.version !== 1 ||
+                            !parsed.tables ||
+                            typeof parsed.tables !== 'object'
+                          ) {
+                            setRestorePreview(null);
+                            setRestoreFileName('');
+                            setError(
+                              'Selected file is not a valid CineArchive backup.'
+                            );
+                            return;
+                          }
+                          setRestorePreview(parsed);
+                          setRestoreFileName(file.name);
+                        } catch {
+                          setRestorePreview(null);
+                          setRestoreFileName('');
+                          setError(
+                            'Could not read JSON from the selected backup file.'
+                          );
+                        }
+                      }}
+                    />
+                  </label>
+                  {restoreFileName && (
+                    <span className="text-xs font-mono text-zinc-600 dark:text-zinc-400 truncate max-w-md">
+                      {restoreFileName}
+                    </span>
+                  )}
+                </div>
+
+                {restorePreview && (
+                  <div className="border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-2.5">
+                      <div>
+                        <p className="text-xs font-semibold text-zinc-950 dark:text-zinc-100">
+                          Backup Preview · {restorePreview.siteTitle || 'CineArchive'}
+                        </p>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+                          Created{' '}
+                          {restorePreview.createdAt
+                            ? new Date(restorePreview.createdAt).toLocaleString()
+                            : 'Unknown date'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRestorePreview(null);
+                          setRestoreFileName('');
+                          setRestoreConfirmOpen(false);
+                        }}
+                        className="text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    </div>
+
+                    {(() => {
+                      const t = restorePreview.tables;
+                      const arrLen = (key: string) =>
+                        Array.isArray(t[key]) ? t[key].length : 0;
+                      const hasCat =
+                        Array.isArray(t.tmdb_movie_catalog) ||
+                        Array.isArray(t.tvmaze_catalog);
+                      return (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                          <div>
+                            <span className="text-zinc-500 dark:text-zinc-400">
+                              Users:
+                            </span>{' '}
+                            <span className="font-mono font-medium">
+                              {arrLen('users').toLocaleString()}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-zinc-500 dark:text-zinc-400">
+                              Links:
+                            </span>{' '}
+                            <span className="font-mono font-medium">
+                              {arrLen('media_links').toLocaleString()}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-zinc-500 dark:text-zinc-400">
+                              Titles:
+                            </span>{' '}
+                            <span className="font-mono font-medium">
+                              {arrLen('submitted_titles').toLocaleString()}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-zinc-500 dark:text-zinc-400">
+                              Live TV:
+                            </span>{' '}
+                            <span className="font-mono font-medium">
+                              {arrLen('live_tv_channels').toLocaleString()}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-zinc-500 dark:text-zinc-400">
+                              Forum Threads:
+                            </span>{' '}
+                            <span className="font-mono font-medium">
+                              {arrLen('forum_threads').toLocaleString()}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-zinc-500 dark:text-zinc-400">
+                              Team Messages:
+                            </span>{' '}
+                            <span className="font-mono font-medium">
+                              {arrLen('team_messages').toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="col-span-2">
+                            <span className="text-zinc-500 dark:text-zinc-400">
+                              Synced Catalog:
+                            </span>{' '}
+                            <span className="font-mono font-medium">
+                              {hasCat
+                                ? `${arrLen('tmdb_movie_catalog').toLocaleString()} movies · ${arrLen('tvmaze_catalog').toLocaleString()} shows`
+                                : 'Not included (current catalog kept)'}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {!restoreConfirmOpen ? (
+                      <div className="pt-1 flex justify-end">
+                        <button
+                          type="button"
+                          disabled={restoreBusy || !authToken}
+                          onClick={() => setRestoreConfirmOpen(true)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-amber-600 text-white hover:bg-amber-500 disabled:opacity-50 transition-colors cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                          Restore This Backup
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="border border-amber-300 dark:border-amber-800/80 bg-amber-50 dark:bg-amber-950/40 p-3 space-y-3">
+                        <div className="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-200">
+                          <AlertTriangle
+                            className="w-4 h-4 shrink-0 mt-0.5"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            This replaces current accounts, links, votes, reports, Live TV channels, forum posts, team chat messages, branding, ads, and policy settings with this backup.
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            disabled={restoreBusy}
+                            onClick={() => setRestoreConfirmOpen(false)}
+                            className="px-3 py-1.5 text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-500 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={restoreBusy || !authToken}
+                            onClick={async () => {
+                              if (!authToken || !restorePreview) return;
+                              setRestoreBusy(true);
+                              setError(null);
+                              setBackupNote(null);
+                              try {
+                                const res = await restoreSiteBackup(
+                                  authToken,
+                                  restorePreview
+                                );
+                                setBackupSummary(res.counts);
+                                setRestoreConfirmOpen(false);
+                                setRestorePreview(null);
+                                setRestoreFileName('');
+                                setBackupNote(
+                                  `Site restored (${res.counts.mediaLinks.toLocaleString()} links, ${res.counts.users.toLocaleString()} users, ${res.counts.liveTvChannels.toLocaleString()} Live TV channels).`
+                                );
+                                await onBackupRestored?.({
+                                  sessionValid: res.sessionValid,
+                                  catalogRestored: res.catalogRestored,
+                                });
+                              } catch (err) {
+                                setError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Unable to restore backup file.'
+                                );
+                              } finally {
+                                setRestoreBusy(false);
+                              }
+                            }}
+                            className="px-4 py-1.5 text-xs font-medium bg-red-600 text-white hover:bg-red-500 disabled:opacity-50 cursor-pointer"
+                          >
+                            {restoreBusy
+                              ? 'Restoring Site...'
+                              : 'Confirm Full Restore'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

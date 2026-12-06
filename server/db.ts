@@ -303,6 +303,17 @@ db.exec(`
   );
 
   CREATE INDEX IF NOT EXISTS idx_team_messages_created_at ON team_messages(created_at DESC);
+
+  CREATE TABLE IF NOT EXISTS member_chat_messages (
+    id TEXT PRIMARY KEY,
+    body TEXT NOT NULL,
+    author_id TEXT NOT NULL,
+    author_handle TEXT NOT NULL,
+    author_role TEXT NOT NULL DEFAULT 'submitter',
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_member_chat_created_at ON member_chat_messages(created_at DESC);
 `);
 
 // Safe schema migration for pre-existing SQLite databases
